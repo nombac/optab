@@ -13,8 +13,8 @@ PROGRAM convert_nist_h5
   
   INTEGER(HID_T) :: grp_ion, grp_prop, nist_h5, filetype
   INTEGER(HID_T) :: data_id, space_id
-  INTEGER(SIZE_T), PARAMETER :: sdim = 8
-  INTEGER(SIZE_T), PARAMETER :: sdim2 = 32
+  INTEGER(SIZE_T), PARAMETER :: sdim = 16
+  INTEGER(SIZE_T), PARAMETER :: sdim2 = 64
   INTEGER(HSIZE_T), DIMENSION(1) :: dims
   ! .states
   INTEGER(INT32), ALLOCATABLE :: gtot(:)
@@ -36,13 +36,26 @@ PROGRAM convert_nist_h5
   ! 平均質量を計算する
   CALL get_nist_mass_comp(na_uran, mass, comp_iso)
   
+  ! Validate every level file before creating an output file.
+  DO na = 1, na_uran
+     WRITE(natm,'(I3.3)') na
+     DO ni = 0, na - 1
+        WRITE(nion,'(I2.2)') ni
+        CALL get_nist_eneion(natm, nion, eneion(na * 100 + ni))
+        CALL get_nist_states(natm, nion, gtot, ene, term, conf)
+        DEALLOCATE(gtot, ene, term, conf)
+     END DO
+  END DO
+
   !***********************************************************
   CALL h5open_f(error)
   
   ! NIST データ
   filename = DIRH5//'NIST.h5'
-  CALL h5Fcreate_f(TRIM(filename), H5F_ACC_TRUNC_F, nist_h5, error)
+  CALL h5Fcreate_f(TRIM(filename), H5F_ACC_EXCL_F, nist_h5, error)
   
+  IF(error /= 0) ERROR STOP 'Cannot create NIST.h5; existing files are not overwritten'
+
   CALL h5Gcreate_f(nist_h5, 'prop', grp_prop, error)
   
   ! イオンごとの質量とレベルデータ

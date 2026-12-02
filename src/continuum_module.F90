@@ -2606,7 +2606,7 @@ CONTAINS
     REAL(REAL64), INTENT(INOUT) :: frac_g(:,:)
     REAL(REAL64), INTENT(INOUT) :: zeta(:,:)
     
-    INTEGER(SIZE_T), PARAMETER :: sdim = 8, sdim2 = 32
+    INTEGER(SIZE_T), PARAMETER :: sdim = 16, sdim2 = 64
     INTEGER(HID_T) :: file_id, grp_prop, grp_ion, data_term, data_conf, space_id, memtype
     INTEGER(HSIZE_T), DIMENSION(1:1) :: dims
 

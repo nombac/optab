@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 #
 # Retrieve energy levels and ionization energy from NIST Atomic Spectra Database
 #
@@ -26,15 +27,13 @@ for atom in `seq ${atom_min} ${atom_max}` ; do
 	wget -q -O ${file_tmp} ${URL}
 	echo ${name}
 
-	if [ ${atom} -eq 1 ]; then
-	    cat ${file_tmp} | grep -e \"1s\" -e \"\"\"\"\" | sed 's/,,/,0,/g' | sed '/Limit/d' | sed 's/\?//g' | sed 's/\[//g' | sed 's/\]//g' | sed 's/(//g' | sed 's/)//g' | sed 's/\&dagger\;//g'  | awk -F "," '{print $(NF-2),$(NF-1),$(NF-3),$(NF-4)}' | sed 's/\"=\"\"/ /g'| sed 's/\"\"\"//g' > ${file_states} #| egrep '[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?' > ${file_states}
-	else
-	    cat ${file_tmp} | sed -e '1d' | sed 's/,,/,0,/g' | sed '/Limit/d' | sed 's/\?//g' | sed 's/\[//g' | sed 's/\]//g' | sed 's/(//g' | sed 's/)//g' | sed 's/\&dagger\;//g'  | awk -F "," '{print $(NF-2),$(NF-1),$(NF-3),$(NF-4)}' | sed 's/\"=\"\"/ /g' | sed 's/\"\"\"//g' | awk 'gsub("[^0-9.]*","",$2)' | sed 's/\//\\/g' > ${file_states} #> ${file_states} #| egrep '[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?' > ${file_states}
-	fi
+        python3 - "${file_tmp}" "${file_states}" "${file_ionize}" "${atom}" "${charge}" <<'PYTHON'
+import sys
+from nist_levels import convert_csv
+convert_csv(sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5]))
+PYTHON
 
-	cat ${file_tmp} | grep -e Limit -e limit | sed -n 1P | sed 's/\?//g' | sed 's/\[//g' | sed 's/\]//g' | sed 's/(//g' | sed 's/)//g' | sed 's/\&dagger\;//g' | awk -F "," '{print $(NF-1)}'  | sed 's/\"=\"\"/ /g'| sed 's/\"\"\"//g' > ${file_ionize}
-
-	rm ${file_tmp}
+        # Retain the source CSV for reproducibility.
     done
 done
 

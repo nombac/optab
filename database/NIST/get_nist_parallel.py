@@ -1,3 +1,4 @@
+from nist_levels import convert_csv
 import csv
 import re
 import requests
@@ -12,36 +13,18 @@ def process_aaa(aaa, output_directory, pbar):
         output_ionize_path = os.path.join(output_directory, f"nist_{aaa:03d}.{bb:02d}.ionize")
 
         if os.path.exists(output_states_path) and os.path.exists(output_ionize_path):
+            convert_csv(os.path.join(output_directory, f"nist_{aaa:03d}.{bb:02d}.tmp"), output_states_path, output_ionize_path, aaa, bb)
             pbar.update(1)
             continue
 
         url = f"https://physics.nist.gov/cgi-bin/ASD/energy1.pl?de=0&spectrum=Z%3D{aaa}+{bb}&submit=Retrieve+Data&units=0&format=2&output=0&page_size=15&average_out=1&multiplet_ordered=1&conf_out=on&term_out=on&level_out=on&g_out=on&temp="
-        response = requests.get(url)
+        response = requests.get(url, timeout=60)
 
-        if response.status_code == 200:
-            output_csv_path = os.path.join(output_directory, f"nist_{aaa:03d}.{bb:02d}.tmp")
-            with open(output_csv_path, 'w') as file:
-                file.write(response.text)
-
-            with open(output_csv_path, mode='r', newline='') as csv_file, \
-                    open(output_states_path, mode='w') as states_file, \
-                    open(output_ionize_path, mode='w') as ionize_file:
-                csv_reader = csv.reader(csv_file)
-                next(csv_reader)  # Skip the header row
-                
-                pattern = re.compile(r'[="[\]()]+')
-
-                for row in csv_reader:
-                    cleaned_row = [pattern.sub('', cell) for cell in row]
-                    if "Limit" in cleaned_row:
-                        output_row = [cleaned_row[4]]
-                        ionize_file.write(" ".join(output_row) + "\n")
-                    else:
-                        if aaa != 1 or (aaa == 1 and (cleaned_row[0].isdigit() or cleaned_row[0] == "1s")):
-                            output_row = [cleaned_row[2], cleaned_row[4], cleaned_row[1], cleaned_row[0]]
-                            states_file.write(" ".join(output_row) + "\n")
-        else:
-            print(f"Error retrieving data for Z={aaa} {bb}: Status code {response.status_code}")
+        response.raise_for_status()
+        output_csv_path = os.path.join(output_directory, f"nist_{aaa:03d}.{bb:02d}.tmp")
+        with open(output_csv_path, 'w') as file:
+            file.write(response.text)
+        convert_csv(output_csv_path, output_states_path, output_ionize_path, aaa, bb)
 
         # Safely update the progress bar
         pbar.update(1)
@@ -78,7 +61,7 @@ def main():
     # Fetch isotope data from NIST (replaces get_nist_atomic.sh / lynx)
     print("Fetching isotope data from NIST...")
     url = "https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl?ele=&all=all&ascii=ascii2&isotype=all"
-    response = requests.get(url)
+    response = requests.get(url, timeout=60)
     if response.status_code == 200:
         text = response.text
         # Extract data records (between first and last "Atomic Number" blocks)
@@ -95,7 +78,7 @@ def main():
 
     # Convert fetched files to an HDF5 file for Optab
     import subprocess
-    subprocess.call(["../src/convert_nist_h5"])
+    subprocess.check_call(["../src/convert_nist_h5"])
 
 if __name__ == "__main__":
     main()

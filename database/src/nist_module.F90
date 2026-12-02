@@ -12,6 +12,7 @@
 MODULE nist_module
   
   USE ISO_FORTRAN_ENV
+  USE, INTRINSIC :: IEEE_ARITHMETIC, ONLY : IEEE_IS_FINITE
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: get_nist_mass_comp, get_nist_eneion, get_nist_states, get_nist_isofrac
@@ -101,8 +102,8 @@ CONTAINS
     CHARACTER*2, INTENT(IN) :: nion
     INTEGER(INT32), ALLOCATABLE, INTENT(OUT) :: gtot(:)
     REAL(REAL64), ALLOCATABLE, INTENT(OUT) :: ene(:)
-    CHARACTER*8, ALLOCATABLE, INTENT(INOUT) :: term(:)
-    CHARACTER*32, ALLOCATABLE, INTENT(INOUT) :: conf(:)
+    CHARACTER*16, ALLOCATABLE, INTENT(INOUT) :: term(:)
+    CHARACTER*64, ALLOCATABLE, INTENT(INOUT) :: conf(:)
     
     INTEGER(INT32) :: nstates, l, iostat
     INTEGER(INT32), PARAMETER :: max_buf = 256
@@ -115,20 +116,21 @@ CONTAINS
        IF(iostat /= 0) EXIT
        nstates = nstates + 1
     END DO
+    IF(nstates <= 0) ERROR STOP 'Empty NIST level file'
     REWIND(1)
     ALLOCATE(gtot(nstates), ene(nstates), term(nstates), conf(nstates))
     DO l = 1, nstates
        READ(1,'(A)',IOSTAT=iostat) linebuf
        READ(linebuf,*,IOSTAT=iostat) gtot(l), ene(l), term(l), conf(l)
        IF(iostat /= 0) THEN
-          BACKSPACE(1)
-          READ(1,*,IOSTAT=iostat) gtot(l), ene(l), term(l)
-          IF(iostat /= 0) THEN
-             term(l) = 'N/A'
-             conf(l) = 'N/A'
-          ELSE
-             conf(l) = 'N/A'
-          END IF
+          PRINT *, 'Invalid NIST state: ', natm, '.', nion, ' row ', l
+          PRINT *, TRIM(linebuf)
+          ERROR STOP 'NIST state parsing failed; no replacement values used'
+       END IF
+       IF(gtot(l) <= 0 .OR. .NOT. IEEE_IS_FINITE(ene(l)) .OR. ene(l) < 0d0) THEN
+          PRINT *, 'Invalid NIST state: ', natm, '.', nion, ' row ', l
+          PRINT *, TRIM(linebuf)
+          ERROR STOP 'NIST state requires positive g and finite nonnegative energy'
        END IF
     END DO
     CLOSE(1)
