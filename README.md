@@ -21,7 +21,7 @@ To execute radiation hydrodynamics simulations, the equation of state and opacit
       - [Verner & Yakovlev (1995)](https://ui.adsabs.harvard.edu/abs/1995A&AS..109..125V)
       - [Verner et al. (1996)](https://ui.adsabs.harvard.edu/abs/1996ApJ...465..487V)
       - [Mathisen's compilation](https://inis.iaea.org/search/search.aspx?orig_q=RN:16033032)
-      - [TOPbase](http://cdsweb.u-strasbg.fr/topbase/topbase.html)
+      - [TOPbase](https://tiptopbase.obspm.fr/topbase/content)
       - [Ohmura & Ohmura (1960)](https://doi.org/10.1103/PhysRev.118.154): H<sup>-</sup>
       - [Yan et al. (2001)](https://iopscience.iop.org/article/10.1086/322775): H<sub>2</sub>
     - Collision-induced absorption (EXPERIMENTAL)

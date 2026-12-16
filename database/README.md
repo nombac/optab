@@ -29,14 +29,23 @@ This directory houses the opacity databases utilized by Optab.
    ```
 
 ### `TOPbase/`
-- This directory serves as a workspace for [TOPbase: photoionization cross sections](http://cdsweb.u-strasbg.fr/topbase/xsections.html).
-   ```bash
-   cd TOPbase/
-   ```
-1. Execute `get_topbase.py` to retrieve the cross section data files and convert them to a specific HDF5 format for `Optab`:
-   ```bash
-   python3 get_topbase.py
-   ```
+
+Use `get_topbase.py` to download [TOPbase energy levels and photoionization cross sections](https://tiptopbase.obspm.fr/topbase/content). The script preserves Optab's previous coverage of 183 ions for levels and 174 for cross sections.
+
+Install the Python packages `requests` and `beautifulsoup4`. From `database/`, build the converter and run the script:
+
+```bash
+make -C src convert_topbase_h5
+cd TOPbase
+python3 get_topbase.py
+```
+
+The script runs `convert_topbase_h5` automatically. Each run prints the path of a new `topbase-*` directory containing:
+
+- `TOPbase/elevel.*.dat` and `TOPbase/xsectn.*.dat` (intermediate files)
+- `h5/TOPbase.h5` (the database for Optab)
+
+To use the new database, copy the generated `TOPbase.h5` to `database/h5/` after saving any existing copy separately. The script leaves the installed database unchanged.
 
 ### `NIST/`
 - This directory functions as a workspace for the NIST databases on [Atomic Weights and Isotopic Compositions with Relative Atomic Masses](https://www.nist.gov/pml/atomic-weights-and-isotopic-compositions-relative-atomic-masses) and [Atomic Spectra Database Levels](https://physics.nist.gov/PhysRefData/ASD/levels_form.html).
