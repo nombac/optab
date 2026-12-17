@@ -38,7 +38,7 @@ In this section, we outline the process of running FastChem with tabulated lnK f
    ```
    ./prep_FastChem
    ```
-   **Warning:** `prep_FastChem` uses quadruple precision and does not run correctly on arm64 Macs due to ABI constraints. arm64 Mac users must run `prep_FastChem` on a separate x86_64 platform.
+   `prep_FastChem` uses double precision and evaluates atomic ionization constants directly in logarithmic form.
 1. **Run `FastChem`:**
    **Warning:** `FastChem` built with quadruple precision does not run correctly on arm64 Macs due to ABI constraints. arm64 Mac users must run `FastChem` on a separate x86_64 platform.
    ```

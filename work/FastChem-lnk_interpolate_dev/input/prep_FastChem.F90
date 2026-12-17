@@ -9,15 +9,16 @@
 PROGRAM prep_FastChem
 
   USE ISO_FORTRAN_ENV
+  USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
   USE const_module, ONLY : k_bol, clight, m_ele, pi, h, ev_to_erg
   IMPLICIT NONE
 
   REAL(REAL64), PARAMETER :: bar = 1d6
   REAL(REAL64) :: p, pmin, pmax, dp
   REAL(REAL64) :: a1, a2, a3, a4, a5
-  REAL(REAL128) :: tmp_min, tmp_max, dtmp
-  REAL(REAL128), ALLOCATABLE, DIMENSION(:) :: tmp, q_i, q_n, lnk_save
-  REAL(REAL128) :: lnk, kt
+  REAL(REAL64) :: tmp_min, tmp_max, dtmp
+  REAL(REAL64), ALLOCATABLE, DIMENSION(:) :: tmp, q_i, q_n, lnk_save
+  REAL(REAL64) :: lnk, kt
   REAL(REAL64) :: eneion, aff(92)
   REAL(REAL64), PARAMETER :: tmp_threshold = 1d4
   INTEGER :: lmax, l, na, ni, ab, lnk_max, iostat, j, jmax
@@ -177,14 +178,13 @@ PROGRAM prep_FastChem
      WRITE(2,*) ' '
      
      OPEN(3, FILE=FASTCHEM_INPUT_DIR//TRIM(fname), RECL=max_line_len)
-     WRITE(3,*) DBLE(tmp_min), DBLE(dtmp), ' log'
+     WRITE(3,*) tmp_min, dtmp, ' log'
      DO l = 1, lmax
         lnK = a1/tmp(l) + a2*LOG(tmp(l)) + a3 + a4*tmp(l) + a5*tmp(l)**2
         IF(tmp(l) >= tmp_threshold) THEN
-!           WRITE(3,*) DBLE(LOG(TINY(lnK)))
-           WRITE(3,*) LOG(TINY(DBLE(lnK)))
+           WRITE(3,*) LOG(TINY(lnK))
         ELSE
-           WRITE(3,*) DBLE(lnK)
+           WRITE(3,*) lnK
         END IF
      END DO
      CLOSE(3)
@@ -241,18 +241,23 @@ PROGRAM prep_FastChem
         WRITE(2,*) ' '
         OPEN(1, FILE=FASTCHEM_INPUT_DIR//fname, RECL=max_line_len)
         OPEN(3, FILE=FASTCHEM_INPUT_DIR//fname_pf, RECL=max_line_len)
-        WRITE(1,*) DBLE(tmp_min), DBLE(dtmp), ' log'
+        WRITE(1,*) tmp_min, dtmp, ' log'
         DO l = 1, lmax
            kt = k_bol * tmp(l)
-           lnk = 2d0 * (2d0 * pi * m_ele * kt / h**2)**1.5d0 * &
-                EXP(-eneion * h * clight / kt) * q_i(l) / q_n(l) * (kt / 1d6)
-           lnk = LOG(MAX(lnk,TINY(lnk)))
+           IF (.NOT. ieee_is_finite(q_i(l)) .OR. .NOT. ieee_is_finite(q_n(l)) .OR. &
+               q_i(l) <= 0d0 .OR. q_n(l) <= 0d0) THEN
+              WRITE(error_unit,*) 'Invalid partition function: Z, charge, T, Qn, Qi', na, ni, tmp(l), q_n(l), q_i(l)
+              ERROR STOP
+           END IF
+           ! Evaluate ln K directly to avoid underflow in the Boltzmann factor.
+           lnk = LOG(2d0) + 1.5d0 * LOG(2d0 * pi * m_ele * kt / h**2) &
+               - eneion * h * clight / kt + LOG(q_i(l)) - LOG(q_n(l)) + LOG(kt / bar)
            IF(ni .EQ. -1) lnk = -lnk ! ANION
            WRITE(3,*) q_n(l), q_i(l), lnk
            lnk_save(l) = lnk + lnk_save(l)
-           WRITE(1,*) DBLE(lnk_save(l))
+           WRITE(1,*) lnk_save(l)
         END DO
-        lnk_max = MAX(INT(MAXVAL(DBLE(lnk_save))), lnk_max)
+        lnk_max = MAX(INT(MAXVAL(lnk_save)), lnk_max)
         CLOSE(1)
         CLOSE(3)
      END DO
@@ -275,10 +280,10 @@ CONTAINS
     INTEGER(HID_T) :: file_spec, grp_prop, grp_ion
     INTEGER(HSIZE_T), DIMENSION(1) :: dims
 
-    REAL(REAL128), INTENT(OUT) :: q(:)
+    REAL(REAL64), INTENT(OUT) :: q(:)
     INTEGER(INT32), INTENT(IN) :: na ! atomic number
     INTEGER(INT32), INTENT(IN) :: ni ! ionization level (0 = neutral)
-    REAL(REAL128), INTENT(IN) :: tmp(:) ! temperature
+    REAL(REAL64), INTENT(IN) :: tmp(:) ! temperature
     REAL(REAL64), INTENT(OUT), OPTIONAL :: eneion
     INTEGER(INT32), ALLOCATABLE :: gtot(:)
     REAL(REAL64), ALLOCATABLE :: ene(:)
@@ -349,10 +354,10 @@ CONTAINS
 
     USE const_module, ONLY : c2
     IMPLICIT NONE
-    REAL(REAL128), INTENT(IN) :: temp
+    REAL(REAL64), INTENT(IN) :: temp
     REAL(REAL64), INTENT(IN) :: ene(:)
     INTEGER(INT32), INTENT(IN) :: gtot(:)
-    REAL(REAL128), INTENT(OUT) :: q
+    REAL(REAL64), INTENT(OUT) :: q
     
     INTEGER(INT64) :: l
 
