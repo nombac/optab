@@ -6,20 +6,44 @@ In this section, we outline the process of running FastChem with tabulated lnK f
 
 ---
 
-1. **Build `FastChem`:**
+1. **Build FastChem**
+
+   Set `OPTAB` to the absolute path of your Optab checkout. Clone FastChem and select the tested revision of `lnk_interpolate_dev`.
+
+   ```bash
+   git clone https://github.com/NewStrangeWorlds/FastChem.git
+   cd FastChem
+   git checkout --detach 5daf868057382879b1e9790bb8e5997865071170
+   export FASTCHEM="$PWD"
    ```
-   cd <some_working_dir>
-   git clone https://github.com/exoclime/FastChem.git
-   cd FastChem/
-   git checkout lnk_interpolate_dev
+
+   **Apple Silicon**
+
+   Use a native arm64 terminal, the Xcode command line tools and CMake 3.18 or later. Apply the patch once to the clean checkout above. It includes the Optab change to `check.cpp`.
+
+   ```bash
+   git apply "$OPTAB/work/FastChem-lnk_interpolate_dev/apple_silicon.patch"
+   cmake -S . -B build
+   cmake --build build
    ```
-   - Comment out the following line 37 in `fastchem_src/check.cpp`:\
-   `if (this->number_density < min_limit) this->number_density = min_limit;`   
+
+   The first configuration needs internet access. CMake downloads Boost 1.81.0, verifies its SHA-256 digest and uses the headers in the build directory. A separate Boost installation is unnecessary. The patch builds the standalone `./fastchem` executable with `cpp_bin_float_quad` and writes 17 decimal places in scientific notation. It does not support the Python wrapper.
+
+   CMake generates copies of the solver sources under `build/quad` to adapt template instantiations and math calls. Use a separate checkout for unpatched builds.
+
+   **Other platforms**
+
+   In `fastchem_src/check.cpp`, comment out the following line in `Element<double_type>::checkN` only (line 37).
+
+   ```cpp
+   if (this->number_density < min_limit) this->number_density = min_limit;
    ```
+
+   ```bash
    mkdir build
-   cd build/
+   cd build
    cmake .. && make
-   cd ../
+   cd ..
    ```
 1. **Generate necessary files for `FastChem` including lnK files in `input/`:**
    ```
@@ -40,7 +64,6 @@ In this section, we outline the process of running FastChem with tabulated lnK f
    ```
    `prep_FastChem` uses double precision and evaluates atomic ionization constants directly in logarithmic form.
 1. **Run `FastChem`:**
-   **Warning:** `FastChem` built with quadruple precision does not run correctly on arm64 Macs due to ABI constraints. arm64 Mac users must run `FastChem` on a separate x86_64 platform.
    ```
    cd $FASTCHEM
    ./fastchem input/config.input_<label>

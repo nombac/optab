@@ -1,0 +1,258 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 33495be..440cf2b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -73,6 +73,46 @@ find_package(OpenMP)
+ include(FetchContent)
+ 
+ 
++# Optab standalone build on Apple Silicon
++if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
++  cmake_minimum_required(VERSION 3.18...3.31)
++  if(USE_PYTHON)
++    message(FATAL_ERROR "The Optab Apple Silicon patch supports only the standalone executable.")
++  endif()
++  set(FETCHCONTENT_BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}/_deps")
++  FetchContent_Declare(boost
++    URL https://archives.boost.io/release/1.81.0/source/boost_1_81_0.tar.bz2
++    URL_HASH SHA256=71feeed900fbccca04a3b4f2f84a7c217186f28a940ed8b7ed4725986baf99fa
++    SOURCE_SUBDIR boost)
++  FetchContent_MakeAvailable(boost)
++
++  # Instantiate the solver once, together with main. Only edit build copies.
++  set(quad_sources)
++  foreach(src IN LISTS SRC_FASTCHEM)
++    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${src}")
++    file(STRINGS "${src}" lines)
++    set(code "")
++    foreach(line IN LISTS lines)
++      if(line MATCHES "^template (class|struct) [A-Za-z]+<(long )?double>;")
++        set(line "")
++      elseif(NOT line MATCHES "^[ {]*//")
++        string(REGEX REPLACE "std::(exp|fabs|isnan|log|pow|sqrt)[(]" "\\1(" line "${line}")
++      endif()
++      string(APPEND code "${line}\n")
++    endforeach()
++    set(out "${CMAKE_CURRENT_BINARY_DIR}/quad/${src}")
++    file(WRITE "${out}" "${code}")
++    list(APPEND quad_sources "${out}")
++  endforeach()
++  add_executable(fastchem ${quad_sources} ${SRC_MAIN})
++  set_target_properties(fastchem PROPERTIES CXX_STANDARD 17 UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
++  target_compile_options(fastchem PRIVATE -O2)
++  target_include_directories(fastchem PRIVATE fastchem_src)
++  target_include_directories(fastchem SYSTEM PRIVATE "${boost_SOURCE_DIR}")
++  file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/output")
++  return()
++endif()
++
+ #download the Boost Math library if necessary
+ FetchContent_Declare(
+   boost_math
+diff --git a/fastchem_src/calc_densities.cpp b/fastchem_src/calc_densities.cpp
+index 72c2c9d..a7a8962 100644
+--- a/fastchem_src/calc_densities.cpp
++++ b/fastchem_src/calc_densities.cpp
+@@ -149,7 +149,7 @@ unsigned int FastChem<double_type>::calcDensity(const double temperature, const
+ 
+ 
+   //call the main FastChem solver  
+-  bool fastchem_converged = solveFastchem(temperature, gas_density, nb_chemistry_iterations);
++  bool fastchem_converged = solveFastchem(temperature, double(gas_density), nb_chemistry_iterations);
+ 
+ 
+   if (!fastchem_converged && options.verbose_level >= 1) 
+@@ -160,10 +160,10 @@ unsigned int FastChem<double_type>::calcDensity(const double temperature, const
+   number_densities.assign(nb_species, 0.0);
+ 
+   for (size_t i=0; i<nb_species; ++i)
+-    number_densities[i] = species[i]->number_density; 
++    number_densities[i] = double(species[i]->number_density);
+ 
+ 
+-  mean_molecular_weight = meanMolecularWeight(gas_density);
++  mean_molecular_weight = meanMolecularWeight(double(gas_density));
+ 
+ 
+   total_element_density = totalElementDensity();
+diff --git a/fastchem_src/calc_mean_mol_weight.cpp b/fastchem_src/calc_mean_mol_weight.cpp
+index 3743157..69fa6a2 100644
+--- a/fastchem_src/calc_mean_mol_weight.cpp
++++ b/fastchem_src/calc_mean_mol_weight.cpp
+@@ -35,7 +35,7 @@ double FastChem<double_type>::meanMolecularWeight(const double gas_density)
+ {
+   double mean_molecular_weight = 0.0;
+ 
+-  for (auto & i : species) mean_molecular_weight += i->weight * i->number_density;
++  for (auto & i : species) mean_molecular_weight += double(i->weight * i->number_density);
+ 
+   mean_molecular_weight /= gas_density;
+ 
+diff --git a/fastchem_src/calc_species_densities.cpp b/fastchem_src/calc_species_densities.cpp
+index 52af7be..fd64d9a 100644
+--- a/fastchem_src/calc_species_densities.cpp
++++ b/fastchem_src/calc_species_densities.cpp
+@@ -129,13 +129,13 @@ double FastChem<double_type>::totalElementDensity()
+     {
+       const unsigned int element_index = molecules[i].element_indices[j];
+ 
+-      n_tot += molecules[i].number_density * molecules[i].stoichiometric_vector[element_index];
++      n_tot += double(molecules[i].number_density * molecules[i].stoichiometric_vector[element_index]);
+     }
+   }
+ 
+ 
+   //then we add the free atoms
+-   for (auto & i : elements) n_tot += i.number_density;
++   for (auto & i : elements) n_tot += double(i.number_density);
+ 
+   
+   return n_tot;
+diff --git a/fastchem_src/check.cpp b/fastchem_src/check.cpp
+index 8d782cf..b8c5654 100644
+--- a/fastchem_src/check.cpp
++++ b/fastchem_src/check.cpp
+@@ -34,7 +34,7 @@ template <class double_type>
+ void Element<double_type>::checkN(const double_type& min_limit, const double_type& gas_density)
+ {
+ 
+-  if (this->number_density < min_limit) this->number_density = min_limit;
++  //if (this->number_density < min_limit) this->number_density = min_limit;
+ 
+   if (this->number_density > gas_density) this->number_density = gas_density;
+   
+diff --git a/fastchem_src/init.cpp b/fastchem_src/init.cpp
+index 9cc90cb..940279e 100644
+--- a/fastchem_src/init.cpp
++++ b/fastchem_src/init.cpp
+@@ -65,8 +65,8 @@ void FastChem<double_type>::init()
+   //init accuracy limit based on the numerical precision
+   if (std::numeric_limits<double_type>::max_exponent10 > 1000)
+   {
+-    options.element_density_minlimit = 1e-512L;
+-    options.molecule_density_minlimit = 1e-512L;
++    options.element_density_minlimit = double_type("1e-512");
++    options.molecule_density_minlimit = double_type("1e-512");
+   }
+   else
+   {
+diff --git a/fastchem_src/mass_action_constant.cpp b/fastchem_src/mass_action_constant.cpp
+index 43cdb0d..c823028 100644
+--- a/fastchem_src/mass_action_constant.cpp
++++ b/fastchem_src/mass_action_constant.cpp
+@@ -20,7 +20,7 @@
+ 
+ #include "fastchem_constants.h"
+ #include "species_struct.h"
+-#include "../_deps/boost_math-src/include/boost/math/special_functions/trunc.hpp"
++#include <boost/math/special_functions/trunc.hpp>
+ 
+ #include <cmath>
+ #include <iostream>
+diff --git a/fastchem_src/solver_linsol_quadsol.cpp b/fastchem_src/solver_linsol_quadsol.cpp
+index 8dd1fe9..3adadf7 100644
+--- a/fastchem_src/solver_linsol_quadsol.cpp
++++ b/fastchem_src/solver_linsol_quadsol.cpp
+@@ -78,7 +78,7 @@ void FastChemSolver<double_type>::quadSol(Element<double_type>& species, std::ve
+   //calculation of coefficient A_j2, see Eq. (2.29)
+   const double_type A2 = A2Coeff(species, elements, molecules);
+ 
+-  if (A2<1.e-4900L)
++  if (A2<double_type("1e-4900"))
+   {
+     if (options->verbose_level >= 3) std::cout << "FastChem: Underflow in QuadSol for species " <<  species.symbol << " : switching to LinSol.\n";
+ 
+diff --git a/fastchem_src/solver_newtsol.cpp b/fastchem_src/solver_newtsol.cpp
+index 0ec8dbf..df6e7bb 100644
+--- a/fastchem_src/solver_newtsol.cpp
++++ b/fastchem_src/solver_newtsol.cpp
+@@ -147,7 +147,7 @@ void FastChemSolver<double_type>::newtonSol(Element<double_type>& species, std::
+ 
+ 
+   //test if root is in (max(0,x*(1-newton_err)),x*(1+newton_err))
+-  double_type x_lower = std::fmax(0., x * (1. - options->newton_err));
++  double_type x_lower = std::max(double_type(0), x * (1. - options->newton_err));
+   double_type x_upper = x * (1. + options->newton_err);
+ 
+   double_type P_j_lower = Aj[order];
+@@ -177,7 +177,7 @@ void FastChemSolver<double_type>::newtonSol(Element<double_type>& species, std::
+     }
+     else //if the alternative Newton's method also doesn't work, we use the bisection method
+     {
+-      bisectionSolve(species, Aj, gas_density);
++      bisectionSolve(species, Aj, double(gas_density));
+ 
+ 
+       if (options->verbose_level >= 3)
+@@ -266,7 +266,7 @@ void FastChemSolver<double_type>::newtonSolElectron(Element<double_type>& specie
+ 
+ 
+   // Test if root is in (max(0,x*(1-newton_err)),x*(1+newton_err))
+-  const double_type x_lower = std::fmax(0., x * (1. - options->newton_err));
++  const double_type x_lower = std::max(double_type(0), x * (1. - options->newton_err));
+   const double_type x_upper = x * (1. + options->newton_err);
+ 
+ 
+diff --git a/fastchem_src/species_struct.h b/fastchem_src/species_struct.h
+index d8b7545..e641ce4 100644
+--- a/fastchem_src/species_struct.h
++++ b/fastchem_src/species_struct.h
+@@ -22,13 +22,22 @@
+ #ifndef _species_struct_h
+ #define _species_struct_h
+ 
+-#include "../_deps/boost_math-src/include/boost/math/interpolators/cardinal_cubic_b_spline.hpp"
++#include <boost/multiprecision/cpp_bin_float.hpp>
++#include <boost/math/interpolators/cardinal_cubic_b_spline.hpp>
+ 
+ #include <vector>
+ #include <string>
+ 
+ 
+ namespace fastchem {
++using Real = boost::multiprecision::cpp_bin_float_quad;
++// Allow argument-dependent lookup for Boost numbers and standard arithmetic.
++using std::exp;
++using std::fabs;
++using std::isnan;
++using std::log;
++using std::pow;
++using std::sqrt;
+ 
+ 
+ //Class for the basic chemical element data
+diff --git a/model_src/model_main.cpp b/model_src/model_main.cpp
+index b7459d8..3b97f70 100644
+--- a/model_src/model_main.cpp
++++ b/model_src/model_main.cpp
+@@ -55,7 +55,7 @@ int main(int argc, char *argv[])
+ 
+ 
+   //create a FastChem object and set the read-in values from the config file
+-  fastchem::FastChem<long double> fastchem(config.element_abundance_file, config.species_data_file, config.verbose_level);
++  fastchem::FastChem<fastchem::Real> fastchem(config.element_abundance_file, config.species_data_file, config.verbose_level);
+   //fastchem::FastChem<long double> fastchem("input/parameters.dat", config.verbose_level); 
+ 
+ 
+diff --git a/model_src/save_output.h b/model_src/save_output.h
+index 6e147f6..31d4593 100644
+--- a/model_src/save_output.h
++++ b/model_src/save_output.h
+@@ -59,7 +59,7 @@ bool saveChemistryOutput(std::string &file_path, bool output_mixing_ratios,
+ 
+     for (size_t i=0; i<input.pressure.size(); i++)
+     {
+-      file << std::setprecision(10) << std::scientific
++      file << std::setprecision(17) << std::scientific
+            << input.pressure[i] << "\t"
+            << input.temperature[i] << "\t"
+            << output.total_element_density[i] << "\t"
+@@ -141,7 +141,7 @@ bool saveMonitorOutput(std::string &file_path,
+            << std::setw(16) << std::left << c_conv << "\t"
+            << std::setw(16) << std::left << output_flags[all_elements_conserved[i]] << "\t";
+ 
+-      file << std::setprecision(10) << std::scientific
++      file << std::setprecision(17) << std::scientific
+            << input.pressure[i] << "\t" << input.temperature[i] << "\t"
+                                 << output.total_element_density[i] << "\t"
+                                 << gas_number_density[i] << "\t"
