@@ -99,7 +99,10 @@ To use the new database, copy the generated `TOPbase.h5` to `database/h5/` after
    ```bash
    cd Kurucz/
    ```
-1. Execute `get_kurucz_linelists.sh` to retrieve two linelists, `gfall08oct17.dat` and `gfpred26apr18.dat`, from Kurucz database and convert them to HDF5 files for `Optab`:
+> **Upgrading to Optab 1.3.4**
+> Rebuild `convert_lines_h5` and regenerate `gfall08oct17.h5` and `gfpred26apr18.h5` from the Kurucz line lists. Earlier converters stored missing radiative damping constants as 1 s⁻¹, preventing Optab from applying classical damping.
+
+1. Execute `get_kurucz_lines.sh` to retrieve two linelists, `gfall08oct17.dat` and `gfpred26apr18.dat`, from Kurucz database and convert them to HDF5 files for `Optab`:
    ```bash
    bash get_kurucz_lines.sh
    ```

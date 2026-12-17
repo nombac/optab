@@ -522,6 +522,7 @@ CONTAINS
 
           ! natural broadening
           gm_0(l) = 10e0 ** gamr
+          IF(gamr == 0.) gm_0(l) = 0.  ! Use classical damping in line_kurucz
           ! pressure broadening by electron (quadratic Stark)
           gm_1(l) = 10e0 ** gam4
           IF(gam4 == 0.) gm_1(l) = 0.
