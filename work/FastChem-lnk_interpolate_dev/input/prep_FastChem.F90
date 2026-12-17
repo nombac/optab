@@ -17,11 +17,12 @@ PROGRAM prep_FastChem
   REAL(REAL64) :: p, pmin, pmax, dp
   REAL(REAL64) :: a1, a2, a3, a4, a5
   REAL(REAL64) :: tmp_min, tmp_max, dtmp
-  REAL(REAL64), ALLOCATABLE, DIMENSION(:) :: tmp, q_i, q_n, lnk_save
+  REAL(REAL64), ALLOCATABLE, DIMENSION(:) :: tmp, q_i, q_n
   REAL(REAL64) :: lnk, kt
-  REAL(REAL64) :: eneion, aff(92)
+  REAL(REAL64) :: eneion, next_limit, aff(92)
+  LOGICAL :: omitted
   REAL(REAL64), PARAMETER :: tmp_threshold = 1d4
-  INTEGER :: lmax, l, na, ni, ab, lnk_max, iostat, j, jmax
+  INTEGER :: lmax, l, na, ni, ab, iostat, j, jmax
   INTEGER, PARAMETER :: max_line_len = 1024
   CHARACTER(MAX_LINE_LEN) :: linebuf
   CHARACTER :: species*16
@@ -113,7 +114,7 @@ PROGRAM prep_FastChem
   CLOSE(1)
 
   PRINT *, 'profile input file:', TRIM(fname_tpgrid)
-  ALLOCATE(tmp(lmax), q_i(lmax), q_n(lmax), lnk_save(lmax))
+  ALLOCATE(tmp(lmax), q_i(lmax), q_n(lmax))
 
   OPEN(1,FILE=FASTCHEM_INPUT_DIR//TRIM(fname_tpgrid), STATUS='REPLACE', RECL=max_line_len)
   WRITE(1,'(A)') '# T[K]-P[bar] grid'
@@ -200,24 +201,35 @@ PROGRAM prep_FastChem
         IF(celem(na) == abund(ab)) EXIT
      END DO
      WRITE(*,'(A3)',ADVANCE='NO') celem(na)//' '
-     lnk_max = 0d0
+     CALL atomic_pf(q_n, na, 0, tmp, next_limit, omitted)
+     IF(omitted) ERROR STOP 'Neutral partition function missing'
      DO ni = -1, na-1 ! ionization level (-1: anion, 0: neutral, 1: 1+, 2:, 2+, ....)
 
         IF(ni+1 .GT. na) CYCLE ! veto
         IF(ni .EQ. -1 .AND. na .NE. 1) CYCLE ! consider anion only for H
         
-        IF(ni .LE. 0) lnk_save(:) = 0d0
+        IF(ni == 0) eneion = 0d0
 
         WRITE(cna,'(I3.3)') na
         WRITE(cni,'(I2.2)') ni+1
         IF(ni   .EQ. -1) THEN ! ANION
-           CALL atomic_pf(q_n, na+1, 0, tmp)
+           CALL atomic_pf(q_i, na+1, 0, tmp)
            eneion = aff(na)
            csign = '-'
            cnib = '1'
            cnia = ' 1'
         ELSE
-           CALL atomic_pf(q_n, na, ni, tmp, eneion)
+           ! Sum every threshold, including those of omitted intermediate ions.
+           eneion = eneion + next_limit
+           IF(ni+1 == na) THEN
+              q_i(:) = 1d0
+           ELSE
+              CALL atomic_pf(q_i, na, ni+1, tmp, next_limit, omitted)
+              IF(omitted) THEN
+                 WRITE(error_unit,*) 'WARNING: missing ground g; omitting ion Z, charge:', na, ni+1
+                 CYCLE
+              END IF
+           END IF
            csign = '+'
            IF(ni+1 .LT. 10) THEN
               WRITE(cnib,'(I1)') ni+1
@@ -226,12 +238,6 @@ PROGRAM prep_FastChem
               WRITE(cnib,'(I2)') ni+1
               WRITE(cnia,'(I3)') -(ni+1)
            END IF
-        END IF
-
-        IF(ni+1 .EQ. na) THEN
-           q_i(:) = 1d0
-        ELSE
-           CALL atomic_pf(q_i, na, ni+1, tmp)
         END IF
 
         fname = TRIM(dname_lnk)//'/k'//cna//cni//'.dat'
@@ -250,18 +256,19 @@ PROGRAM prep_FastChem
               ERROR STOP
            END IF
            ! Evaluate ln K directly to avoid underflow in the Boltzmann factor.
-           lnk = LOG(2d0) + 1.5d0 * LOG(2d0 * pi * m_ele * kt / h**2) &
-               - eneion * h * clight / kt + LOG(q_i(l)) - LOG(q_n(l)) + LOG(kt / bar)
-           IF(ni .EQ. -1) lnk = -lnk ! ANION
+           ! Direct equilibrium constant relative to the neutral atom.
+           lnk = LOG(2d0) + 1.5d0 * LOG(2d0 * pi * m_ele * kt / h**2) + LOG(kt / bar)
+           IF(ni == -1) THEN
+              lnk = -lnk + eneion * h * clight / kt + LOG(q_i(l)) - LOG(q_n(l))
+           ELSE
+              lnk = (ni+1) * lnk - eneion * h * clight / kt + LOG(q_i(l)) - LOG(q_n(l))
+           END IF
            WRITE(3,*) q_n(l), q_i(l), lnk
-           lnk_save(l) = lnk + lnk_save(l)
-           WRITE(1,*) lnk_save(l)
+           WRITE(1,*) lnk
         END DO
-        lnk_max = MAX(INT(MAXVAL(lnk_save)), lnk_max)
         CLOSE(1)
         CLOSE(3)
      END DO
-!     PRINT *, lnk_max
   END DO
 #endif
   CLOSE(2)
@@ -273,7 +280,7 @@ PROGRAM prep_FastChem
 
 CONTAINS
 
-  SUBROUTINE atomic_pf(q,na,ni,tmp,eneion)
+  SUBROUTINE atomic_pf(q,na,ni,tmp,eneion,omitted)
     USE HDF5
     USE H5LT
 
@@ -285,10 +292,11 @@ CONTAINS
     INTEGER(INT32), INTENT(IN) :: ni ! ionization level (0 = neutral)
     REAL(REAL64), INTENT(IN) :: tmp(:) ! temperature
     REAL(REAL64), INTENT(OUT), OPTIONAL :: eneion
+    LOGICAL, INTENT(OUT), OPTIONAL :: omitted
     INTEGER(INT32), ALLOCATABLE :: gtot(:)
     REAL(REAL64), ALLOCATABLE :: ene(:)
     REAL(REAL64) :: mass
-    INTEGER(INT32) :: error, j, nstates
+    INTEGER(INT32) :: error, j, nstates, flag
     LOGICAL :: exists
     CHARACTER :: natm*3, nion*2
     
@@ -307,14 +315,26 @@ CONTAINS
     dims = [1]
     CALL h5LTread_dataset_f(grp_ion, 'mass'   , H5T_IEEE_F64LE, mass, dims, error)
     CALL h5LTread_dataset_f(grp_ion, 'nstates', H5T_STD_I32LE , nstates, dims, error)
+    IF(error /= 0 .OR. nstates < 0) ERROR STOP 'Invalid NIST nstates'
     IF(PRESENT(eneion)) THEN
        CALL h5LTread_dataset_f(grp_ion, 'eneion', H5T_IEEE_F64LE, eneion, dims, error)
+       IF(error /= 0 .OR. .NOT. ieee_is_finite(eneion) .OR. eneion <= 0d0) ERROR STOP 'Invalid NIST ionization limit'
+    END IF
+    IF(PRESENT(omitted)) omitted = nstates == 0
+    IF(nstates == 0) THEN
+       CALL h5LTread_dataset_f(grp_ion, 'missing_ground_g', H5T_STD_I32LE, flag, dims, error)
+       IF(error /= 0 .OR. flag /= 1 .OR. .NOT. PRESENT(omitted)) ERROR STOP 'Unexpected empty NIST level list'
+       CALL h5Gclose_f(grp_ion, error)
+       CALL h5Gclose_f(grp_prop, error)
+       CALL h5Fclose_f(file_spec, error)
+       RETURN
     END IF
     ALLOCATE(ene(nstates), gtot(nstates))
     dims = [nstates]
     CALL h5LTread_dataset_f(grp_ion, 'ene' , H5T_IEEE_F64LE, ene , dims, error)
+    IF(error /= 0) ERROR STOP 'Cannot read NIST energies'
     CALL h5LTread_dataset_f(grp_ion, 'gtot', H5T_STD_I32LE, gtot, dims, error)
-    gtot(:) = MAX(1, gtot(:))
+    IF(error /= 0 .OR. ANY(gtot <= 0)) ERROR STOP 'Invalid NIST statistical weight; regenerate NIST.h5'
     DO j = 1, UBOUND(tmp,1)
        CALL compute_q(tmp(j), ene, gtot, q(j))
     END DO

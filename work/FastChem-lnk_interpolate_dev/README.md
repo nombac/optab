@@ -63,6 +63,16 @@ In this section, we outline the process of running FastChem with tabulated lnK f
    ./prep_FastChem
    ```
    `prep_FastChem` uses double precision and evaluates atomic ionization constants directly in logarithmic form.
+
+   Rebuild `NIST.h5` with the current converter before generating new tables.
+   For known ions with only a ground configuration and no statistical weight,
+   the converter warns and retains the ionization limit with `nstates = 0` and
+   `missing_ground_g = 1`. FastChem omits these species. Higher charges still
+   use every intervening ionization energy. The omitted ions cannot carry charge
+   or population, which can affect the ion fractions of those elements.
+   The diagnostic `pf*.dat` columns now give the neutral partition function,
+   the product ion partition function and ln K relative to the neutral atom.
+
 1. **Run `FastChem`:**
    ```
    cd $FASTCHEM

@@ -13,7 +13,7 @@ PROGRAM convert_nist_h5
   
   INTEGER(HID_T) :: grp_ion, grp_prop, nist_h5, filetype
   INTEGER(HID_T) :: data_id, space_id
-  INTEGER(SIZE_T), PARAMETER :: sdim = 16
+  INTEGER(SIZE_T), PARAMETER :: sdim = 32
   INTEGER(SIZE_T), PARAMETER :: sdim2 = 64
   INTEGER(HSIZE_T), DIMENSION(1) :: dims
   ! .states
@@ -77,6 +77,14 @@ PROGRAM convert_nist_h5
         dims = [nstates]
         CALL h5LTmake_dataset_f(grp_ion, 'ene'    , 1, dims, H5T_IEEE_F64LE, ene     , error)
         CALL h5LTmake_dataset_f(grp_ion, 'gtot'   , 1, dims, H5T_STD_I32LE , gtot    , error)
+        IF(nstates == 0) THEN
+           ! Empty numeric arrays keep the opacity readers compatible.
+           CALL h5LTmake_dataset_f(grp_ion, 'missing_ground_g', 1, [1_HSIZE_T], H5T_STD_I32LE, 1, error)
+           IF(error /= 0) ERROR STOP 'Cannot flag missing ground g'
+           CALL h5Gclose_f(grp_ion, error)
+           DEALLOCATE(gtot, ene, term, conf)
+           CYCLE
+        END IF
         !---- write an array of strings ---
         ! https://support.hdfgroup.org/ftp/HDF5/examples/examples-by-api/hdf5-examples/1_8/FORTRAN/H5T/h5ex_t_stringC_F03.f90
         CALL H5Tcopy_f(H5T_FORTRAN_S1, filetype, error)

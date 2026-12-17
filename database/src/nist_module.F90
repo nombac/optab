@@ -102,7 +102,7 @@ CONTAINS
     CHARACTER*2, INTENT(IN) :: nion
     INTEGER(INT32), ALLOCATABLE, INTENT(OUT) :: gtot(:)
     REAL(REAL64), ALLOCATABLE, INTENT(OUT) :: ene(:)
-    CHARACTER*16, ALLOCATABLE, INTENT(INOUT) :: term(:)
+    CHARACTER*32, ALLOCATABLE, INTENT(INOUT) :: term(:)
     CHARACTER*64, ALLOCATABLE, INTENT(INOUT) :: conf(:)
     
     INTEGER(INT32) :: nstates, l, iostat
@@ -118,6 +118,11 @@ CONTAINS
     END DO
     IF(nstates <= 0) ERROR STOP 'Empty NIST level file'
     REWIND(1)
+    IF(nstates == 1) THEN
+       READ(1,'(A)') linebuf
+       IF(TRIM(linebuf) == '# OMIT missing ground g') nstates = 0
+       REWIND(1)
+    END IF
     ALLOCATE(gtot(nstates), ene(nstates), term(nstates), conf(nstates))
     DO l = 1, nstates
        READ(1,'(A)',IOSTAT=iostat) linebuf
