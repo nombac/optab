@@ -22,13 +22,31 @@
 #ifndef _species_struct_h
 #define _species_struct_h
 
-#include "../_deps/boost_math-src/include/boost/math/interpolators/cardinal_cubic_b_spline.hpp"
+#ifdef OPTAB_MPFR
+#include <boost/multiprecision/mpfr.hpp>
+#endif
+#include <boost/math/interpolators/cardinal_cubic_b_spline.hpp>
 
 #include <vector>
 #include <string>
 
 
 namespace fastchem {
+#ifdef OPTAB_MPFR
+// Boost 1.81 maps 34 decimal digits to a 114-bit MPFR significand.
+using Real = boost::multiprecision::number<
+    boost::multiprecision::mpfr_float_backend<34, boost::multiprecision::allocate_stack>,
+    boost::multiprecision::et_off>;
+// Allow argument-dependent lookup for Boost numbers and standard arithmetic.
+using std::exp;
+using std::fabs;
+using std::isnan;
+using std::log;
+using std::pow;
+using std::sqrt;
+#else
+using Real = long double;
+#endif
 
 
 //Class for the basic chemical element data

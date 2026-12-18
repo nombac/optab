@@ -34,7 +34,7 @@ template <class double_type>
 void Element<double_type>::checkN(const double_type& min_limit, const double_type& gas_density)
 {
 
-  if (this->number_density < min_limit) this->number_density = min_limit;
+  // Optab needs neutral densities below min_limit in highly ionized gas.
 
   if (this->number_density > gas_density) this->number_density = gas_density;
   

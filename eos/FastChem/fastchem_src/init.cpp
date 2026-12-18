@@ -65,8 +65,12 @@ void FastChem<double_type>::init()
   //init accuracy limit based on the numerical precision
   if (std::numeric_limits<double_type>::max_exponent10 > 1000)
   {
+#ifdef OPTAB_MPFR
+    options.element_density_minlimit = double_type("1e-512");
+#else
     options.element_density_minlimit = 1e-512L;
-    options.molecule_density_minlimit = 1e-512L;
+#endif
+    options.molecule_density_minlimit = options.element_density_minlimit;
   }
   else
   {

@@ -129,13 +129,13 @@ double FastChem<double_type>::totalElementDensity()
     {
       const unsigned int element_index = molecules[i].element_indices[j];
 
-      n_tot += molecules[i].number_density * molecules[i].stoichiometric_vector[element_index];
+      n_tot += double(molecules[i].number_density * molecules[i].stoichiometric_vector[element_index]);
     }
   }
 
 
   //then we add the free atoms
-   for (auto & i : elements) n_tot += i.number_density;
+   for (auto & i : elements) n_tot += double(i.number_density);
 
   
   return n_tot;

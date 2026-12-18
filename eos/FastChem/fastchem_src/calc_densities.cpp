@@ -149,7 +149,7 @@ unsigned int FastChem<double_type>::calcDensity(const double temperature, const 
 
 
   //call the main FastChem solver  
-  bool fastchem_converged = solveFastchem(temperature, gas_density, nb_chemistry_iterations);
+  bool fastchem_converged = solveFastchem(temperature, double(gas_density), nb_chemistry_iterations);
 
 
   if (!fastchem_converged && options.verbose_level >= 1) 
@@ -160,10 +160,10 @@ unsigned int FastChem<double_type>::calcDensity(const double temperature, const 
   number_densities.assign(nb_species, 0.0);
 
   for (size_t i=0; i<nb_species; ++i)
-    number_densities[i] = species[i]->number_density; 
+    number_densities[i] = double(species[i]->number_density);
 
 
-  mean_molecular_weight = meanMolecularWeight(gas_density);
+  mean_molecular_weight = meanMolecularWeight(double(gas_density));
 
 
   total_element_density = totalElementDensity();

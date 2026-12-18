@@ -78,7 +78,11 @@ void FastChemSolver<double_type>::quadSol(Element<double_type>& species, std::ve
   //calculation of coefficient A_j2, see Eq. (2.29)
   const double_type A2 = A2Coeff(species, elements, molecules);
 
+#ifdef OPTAB_MPFR
+  if (A2<double_type("1e-4900"))
+#else
   if (A2<1.e-4900L)
+#endif
   {
     if (options->verbose_level >= 3) std::cout << "FastChem: Underflow in QuadSol for species " <<  species.symbol << " : switching to LinSol.\n";
 

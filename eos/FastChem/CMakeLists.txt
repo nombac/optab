@@ -73,6 +73,71 @@ find_package(OpenMP)
 include(FetchContent)
 
 
+# Optab standalone build on Apple Silicon
+if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
+  cmake_minimum_required(VERSION 3.18...3.31)
+  if(USE_PYTHON)
+    message(FATAL_ERROR "The Optab Apple Silicon build supports only the standalone executable.")
+  endif()
+  set(FETCHCONTENT_BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}/_deps")
+  FetchContent_Declare(boost
+    URL https://archives.boost.io/release/1.81.0/source/boost_1_81_0.tar.bz2
+    URL_HASH SHA256=71feeed900fbccca04a3b4f2f84a7c217186f28a940ed8b7ed4725986baf99fa
+    SOURCE_SUBDIR boost)
+  FetchContent_MakeAvailable(boost)
+
+  # Build the two Autotools libraries in a private prefix.
+  include(ExternalProject)
+  find_program(FASTCHEM_MAKE make REQUIRED)
+  set(mp_prefix "${CMAKE_CURRENT_BINARY_DIR}/_deps/mp")
+  function(build_static name url sha256)
+    # CMake 3.18 has BUILD_BYPRODUCTS but no INSTALL_BYPRODUCTS.
+    ExternalProject_Add(${name}
+      URL "${url}" URL_HASH "SHA256=${sha256}"
+      TLS_VERIFY ON
+      CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E env "CC=/usr/bin/cc"
+        <SOURCE_DIR>/configure "--prefix=${mp_prefix}" --disable-shared --enable-static ${ARGN}
+      BUILD_COMMAND "${FASTCHEM_MAKE}"
+        COMMAND "${FASTCHEM_MAKE}" install
+      BUILD_BYPRODUCTS "${mp_prefix}/lib/lib${name}.a"
+      INSTALL_COMMAND "")
+  endfunction()
+  build_static(gmp https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
+    a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898)
+  build_static(mpfr https://www.mpfr.org/mpfr-4.2.2/mpfr-4.2.2.tar.xz
+    b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01
+    "--with-gmp=${mp_prefix}" DEPENDS gmp)
+
+  # Instantiate the solver once, together with main. Only edit build copies.
+  set(quad_sources)
+  foreach(src IN LISTS SRC_FASTCHEM)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${src}")
+    file(STRINGS "${src}" lines)
+    set(code "")
+    foreach(line IN LISTS lines)
+      if(line MATCHES "^template (class|struct) [A-Za-z]+<(long )?double>;")
+        set(line "")
+      elseif(NOT line MATCHES "^[ {]*//")
+        string(REGEX REPLACE "std::(exp|fabs|isnan|log|pow|sqrt)[(]" "\\1(" line "${line}")
+      endif()
+      string(APPEND code "${line}\n")
+    endforeach()
+    set(out "${CMAKE_CURRENT_BINARY_DIR}/quad/${src}")
+    file(WRITE "${out}" "${code}")
+    list(APPEND quad_sources "${out}")
+  endforeach()
+  add_executable(fastchem ${quad_sources} ${SRC_MAIN})
+  set_target_properties(fastchem PROPERTIES CXX_STANDARD 17 UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
+  target_compile_definitions(fastchem PRIVATE OPTAB_MPFR)
+  target_compile_options(fastchem PRIVATE -O2)
+  target_include_directories(fastchem PRIVATE fastchem_src)
+  add_dependencies(fastchem mpfr)
+  target_include_directories(fastchem SYSTEM PRIVATE "${boost_SOURCE_DIR}" "${mp_prefix}/include")
+  target_link_libraries(fastchem PRIVATE "${mp_prefix}/lib/libmpfr.a" "${mp_prefix}/lib/libgmp.a")
+  file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/output")
+  return()
+endif()
+
 #download the Boost Math library if necessary
 FetchContent_Declare(
   boost_math
@@ -83,8 +148,7 @@ FetchContent_Declare(
 FetchContent_GetProperties(boost_math)
 
 if (NOT boost_math_POPULATED)
-  FetchContent_Populate(boost_math)
-  add_subdirectory(${boost_math_SOURCE_DIR} ${boost_math_BINARY_DIR})
+  FetchContent_MakeAvailable(boost_math)
 endif()
 
 
@@ -159,6 +223,7 @@ endif()
 
 #compilation target for FastChem's standalone main
 add_executable(fastchem ${SRC_MAIN})
+file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/output")
 
 
 #link files for the final FastChem executable code

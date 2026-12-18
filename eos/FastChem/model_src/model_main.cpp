@@ -55,7 +55,7 @@ int main(int argc, char *argv[])
 
 
   //create a FastChem object and set the read-in values from the config file
-  fastchem::FastChem<long double> fastchem(config.element_abundance_file, config.species_data_file, config.verbose_level);
+  fastchem::FastChem<fastchem::Real> fastchem(config.element_abundance_file, config.species_data_file, config.verbose_level);
   //fastchem::FastChem<long double> fastchem("input/parameters.dat", config.verbose_level); 
 
 

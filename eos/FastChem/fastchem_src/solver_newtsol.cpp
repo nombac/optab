@@ -147,7 +147,7 @@ void FastChemSolver<double_type>::newtonSol(Element<double_type>& species, std::
 
 
   //test if root is in (max(0,x*(1-newton_err)),x*(1+newton_err))
-  double_type x_lower = std::fmax(0., x * (1. - options->newton_err));
+  double_type x_lower = std::max(double_type(0), x * (1. - options->newton_err));
   double_type x_upper = x * (1. + options->newton_err);
 
   double_type P_j_lower = Aj[order];
@@ -177,7 +177,7 @@ void FastChemSolver<double_type>::newtonSol(Element<double_type>& species, std::
     }
     else //if the alternative Newton's method also doesn't work, we use the bisection method
     {
-      bisectionSolve(species, Aj, gas_density);
+      bisectionSolve(species, Aj, double(gas_density));
 
 
       if (options->verbose_level >= 3)
@@ -266,7 +266,7 @@ void FastChemSolver<double_type>::newtonSolElectron(Element<double_type>& specie
 
 
   // Test if root is in (max(0,x*(1-newton_err)),x*(1+newton_err))
-  const double_type x_lower = std::fmax(0., x * (1. - options->newton_err));
+  const double_type x_lower = std::max(double_type(0), x * (1. - options->newton_err));
   const double_type x_upper = x * (1. + options->newton_err);
 
 

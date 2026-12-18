@@ -59,7 +59,7 @@ bool saveChemistryOutput(std::string &file_path, bool output_mixing_ratios,
 
     for (size_t i=0; i<input.pressure.size(); i++)
     {
-      file << std::setprecision(10) << std::scientific
+      file << std::setprecision(17) << std::scientific
            << input.pressure[i] << "\t"
            << input.temperature[i] << "\t"
            << output.total_element_density[i] << "\t"
@@ -141,7 +141,7 @@ bool saveMonitorOutput(std::string &file_path,
            << std::setw(16) << std::left << c_conv << "\t"
            << std::setw(16) << std::left << output_flags[all_elements_conserved[i]] << "\t";
 
-      file << std::setprecision(10) << std::scientific
+      file << std::setprecision(17) << std::scientific
            << input.pressure[i] << "\t" << input.temperature[i] << "\t"
                                 << output.total_element_density[i] << "\t"
                                 << gas_number_density[i] << "\t"

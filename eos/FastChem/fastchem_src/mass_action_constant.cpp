@@ -20,7 +20,7 @@
 
 #include "fastchem_constants.h"
 #include "species_struct.h"
-#include "../_deps/boost_math-src/include/boost/math/special_functions/trunc.hpp"
+#include <boost/math/special_functions/trunc.hpp>
 
 #include <cmath>
 #include <iostream>
