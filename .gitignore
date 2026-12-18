@@ -61,3 +61,7 @@ sample/sample_100/
 
 # Work output
 work/FastChem-lnk_interpolate_dev/output_100/
+
+# Generated H2+ levels and the former local copy
+/database/H2plus/h2plus.dat
+/work/FastChem-lnk_interpolate_dev/input/h2plus.dat

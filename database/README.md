@@ -7,6 +7,14 @@ This directory houses the opacity databases utilized by Optab.
 > - We recommend starting with the HITRAN/HITEMP database for molecular line lists, as the Exomol database's extensive size may be overwhelming for initial exploration.
 > - Please be aware that the scripts provided for downloading the databases may become obsolete if there are changes in the database formats. If you encounter such issues, kindly inform the author (shirose@jamstec.go.jp).
 ---
+### [`H2plus/`](H2plus/README.md)
+Generate the H₂⁺ level table for FastChem from the public Zenodo potential.
+Run once with Python 3, NumPy and SciPy from the database directory.
+
+```bash
+python3 H2plus/get_h2plus.py
+```
+
 ### `h5/`
 - This directory serves as the repository for HDF5-formatted files created for `optab`.
 
