@@ -1,13 +1,14 @@
 #!/bin/bash
+set -e
 
 mkdir -p decomp
 
-for file in original/*.par
+for file in original/*_HITRAN.par
 do
     echo ""
     echo "*** $file ****"
     echo "preprocessing..."
-    ../src/preproc_hitran $file
+    ../src/preproc_hitran "$file"
     echo "converting..."
     ../src/convert_lines_h5
     echo "done"

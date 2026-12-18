@@ -2,7 +2,8 @@
 PROGRAM preprop_hitran
 
   USE ISO_FORTRAN_ENV
-  USE const_module, ONLY : amu, clight, m_ele, e2, pi
+  USE const_module, ONLY : amu, clight, m_ele, e2, pi, c2
+  USE ieee_arithmetic, ONLY : ieee_is_finite
   IMPLICIT NONE
 
   INTEGER(INT32) :: n, nfiles, iostat, num, iostat0
@@ -18,6 +19,11 @@ PROGRAM preprop_hitran
   CHARACTER :: uq*15, lq*15, flg*1, ulq*15, llq*15, colon*1, iso_char*1
   INTEGER(INT32), PARAMETER :: max_buf = 256
   CHARACTER(max_buf):: linebuf
+
+  LOGICAL :: skip_first
+  REAL(REAL64) :: abundance(12), q296(12)
+  REAL(REAL64), PARAMETER :: tref = 296d0, strength_factor = pi * e2 / (m_ele * clight**2)
+  INTEGER(INT64) :: restored(12), excluded(12)
 
   INTEGER(INT32) :: length, status
   CHARACTER(:), ALLOCATABLE :: filename0
@@ -54,6 +60,10 @@ PROGRAM preprop_hitran
   nfiles = 1
   ALLOCATE(filename(nfiles))
   filename(1) = filename0
+  abundance = 0
+  q296 = 0
+  restored = 0
+  excluded = 0
 
   ! 分子種コード
   num = INDEX(TRIM(filename(1)),'_')
@@ -109,7 +119,9 @@ PROGRAM preprop_hitran
      READ(12,*) global, local, form1, afgl, frac1, mass1, q1, pf1, gi
      !     IF(code0 == 10 .AND. global == 130) CYCLE ! for NO2, q130.txt not exist
      IF(local == 0) local = 10
+     IF(local < 1 .OR. local > SIZE(abundance)) ERROR STOP 'Invalid local isotope ID'
      local_list(cnt) = local
+     abundance(local) = frac1
      PRINT '(A10,I4,A2,A)', 'local ID: ', local, ': ', TRIM(form1)
      dec_prop = TRIM(form1)//'__'//filename(1)(INDEX(filename(1),'_',.TRUE.)+1:INDEX(filename(1),'.',.TRUE.)-1)//'.prop'
      dec_par  = TRIM(form1)//'__'//filename(1)(INDEX(filename(1),'_',.TRUE.)+1:INDEX(filename(1),'.',.TRUE.)-1)//'.par'
@@ -120,6 +132,14 @@ PROGRAM preprop_hitran
      WRITE(100+local,*) frac1, ' isotopic fraction'
      WRITE(100+local,*) mass1 * amu, ' mass [g]'
      OPEN(3, FILE='Q/'//TRIM(pf1), STATUS='OLD')
+     skip_first = .FALSE.
+     IF(ANY(global == [82,83,159])) THEN
+        READ(3,*) temp, q
+        IF(temp /= 1 .OR. .NOT.ieee_is_finite(q)) ERROR STOP 'Invalid first HITRAN partition function row'
+        skip_first = q <= 0
+        IF(skip_first) WRITE(error_unit,*) 'WARNING: excluding Q(1 K) for ', TRIM(form1), q
+        REWIND(3)
+     END IF
      ntemp = 0
      DO
         READ(3,*,IOSTAT=iostat)
@@ -127,9 +147,15 @@ PROGRAM preprop_hitran
         ntemp = ntemp + 1
      END DO
      REWIND(3)
+     IF(skip_first) THEN
+        READ(3,*)
+        ntemp = ntemp - 1
+     END IF
      WRITE(100+local,*) ntemp, '# of entries in partition function table'
      DO nt = 1, ntemp
         READ(3,*) temp, q
+        IF(.NOT.ieee_is_finite(q) .OR. q <= 0) ERROR STOP 'Invalid HITRAN/HITEMP partition function'
+        IF(temp == 296) q296(local) = q
         WRITE(100+local,*) temp, q
      END DO
      CLOSE(3)
@@ -154,15 +180,30 @@ PROGRAM preprop_hitran
      DO
         READ(99,FMT='(I2,A1,F12.6,E10.3,E10.3,F5.4,F5.3,F10.4,F4.2,F8.6,A15,A15,A15,A15,I6,I12,A1,F7.1,F7.1)', IOSTAT=iostat) &
              mol, iso_char, wnum, int, acoeff, aw, sw, lowe, td, ps, uq, lq, ulq, llq, err, ref, flg, gu, gl
+        IF(IS_IOSTAT_END(iostat)) EXIT
+        IF(iostat /= 0) ERROR STOP 'Invalid line record'
         SELECT CASE(iso_char)
         CASE('0'); iso = 10
         CASE('A'); iso = 11
         CASE('B'); iso = 12
         CASE DEFAULT; READ(iso_char, '(I1)') iso
         END SELECT
-!       IF(code0 == 10 .AND. iso == 2) CYCLE ! for NO2, q130.txt not exist
-        IF(iostat /= 0) EXIT
-        gfva = gu * acoeff / wnum**2 * (clight * m_ele / (8d0 * pi**2 * e2))
+        IF(mol /= code0 .OR. iso < 1 .OR. iso > SIZE(abundance)) ERROR STOP 'Invalid HITRAN/HITEMP molecule or isotope'
+        IF(.NOT.(abundance(iso) > 0 .AND. wnum > 0)) ERROR STOP 'Invalid HITRAN/HITEMP abundance or wavenumber'
+        IF(gu == 0 .OR. acoeff == 0) THEN
+           ! HITRAN/HITEMP S(296 K) includes terrestrial abundance. Optab applies it separately.
+           IF(lowe < 0 .OR. int <= 0) THEN
+              excluded(iso) = excluded(iso) + 1
+              CYCLE
+           END IF
+           IF(q296(iso) <= 0) ERROR STOP 'Missing HITRAN/HITEMP Q(296 K)'
+           gfva = int * q296(iso) * EXP(c2 * lowe / tref) / &
+                (strength_factor * abundance(iso) * (1d0 - EXP(-c2 * wnum / tref)))
+           IF(.NOT.ieee_is_finite(gfva) .OR. gfva <= 0 .OR. gfva > HUGE(1.0_REAL32)) ERROR STOP 'Invalid restored gf'
+           restored(iso) = restored(iso) + 1
+        ELSE
+           gfva = gu * acoeff / wnum**2 * (clight * m_ele / (8d0 * pi**2 * e2))
+        END IF
         WRITE(100+iso,*) wnum, lowe, gfva, aw, sw, td
         nlines = nlines + 1
         IF(MOD(nlines, 10000000_INT64) == 0) &
@@ -176,7 +217,12 @@ PROGRAM preprop_hitran
   PRINT *, 'verifying...'
   nlines_decomp = 0
   DO co = 1, count
-     REWIND(100+local_list(co))
+     local = local_list(co)
+     IF(restored(local) + excluded(local) > 0) THEN
+        WRITE(error_unit,*) 'WARNING: HITRAN/HITEMP molecule, isotope, restored gf, excluded lines:', &
+             code0, local, restored(local), excluded(local)
+     END IF
+     REWIND(100+local)
      DO
         READ(100+local_list(co),*,IOSTAT=iostat)
         IF(iostat /= 0) EXIT
@@ -189,7 +235,7 @@ PROGRAM preprop_hitran
   WRITE(*,*)
 
   IF(nlines_decomp /= nlines) THEN
-     PRINT *, '*** ERROR: processed numbers of lines do not match: ', nlines, nlines_decomp
+     ERROR STOP 'Processed and written line counts do not match'
   ELSE
      PRINT *, 'processed numbers of lines match: ', nlines, nlines_decomp
   END IF
