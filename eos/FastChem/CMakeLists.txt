@@ -106,7 +106,8 @@ if(APPLE AND CMAKE_SYSTEM_PROCESSOR STREQUAL "arm64")
     a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898)
   build_static(mpfr https://www.mpfr.org/mpfr-4.2.2/mpfr-4.2.2.tar.xz
     b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01
-    "--with-gmp=${mp_prefix}" DEPENDS gmp)
+    # Use the release scripts even when extraction reorders file timestamps.
+    --disable-maintainer-mode "--with-gmp=${mp_prefix}" DEPENDS gmp)
 
   # Instantiate the solver once, together with main. Only edit build copies.
   set(quad_sources)
