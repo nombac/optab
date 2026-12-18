@@ -13,7 +13,6 @@ PROGRAM main
        brems_hm_john_1988, &
        brems_h2m_john_1978, &
        cross_photo_hm_john_1988, &
-       cross_photo_hm_ohmura_1962, &
        cross_photo_verner, &
        cross_photo_h2_yan_2001, &
        cross_rayleigh_h_lee_2005, &
@@ -288,8 +287,7 @@ PROGRAM main
      IF(photoion_h_minus == 1) THEN
         call wtime(name='photo(H-):')
         ALLOCATE(out(ks:ke,NA:NA,NA:NA))
-!!$        CALL cross_photo_hm_john_1988(grd(:), out(:,NA,NA))
-        CALL cross_photo_hm_ohmura_1962(grd(:), out(:,NA,NA))
+        CALL cross_photo_hm_john_1988(grd(:), out(:,NA,NA))
         wn_ion = h_electron_aff_ev * ev_to_erg / (h * clight)
         DO j = js, je
            fac = p_e1(j) * np1(HI,j) * EXP(c2 * wn_ion / temp1(j)) * 0.750d0 * temp1(j)**(-2.5d0)

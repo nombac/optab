@@ -15,14 +15,14 @@ To execute radiation hydrodynamics simulations, the equation of state and opacit
   - Continuum absorption
     - Bremsstrahlung
       - [van Hoof et al. (2014)](https://doi.org/10.1093/mnras/stu1438)
-      - [John (1988)](https://ui.adsabs.harvard.edu/abs/1988A&A...193..189J): H<sup>-</sup>
-      - [John (1975)](https://doi.org/10.1093/mnras/172.2.305): H<sub>2</sub><sup>-</sup>
+      - [John (1988)](https://ui.adsabs.harvard.edu/abs/1988A&A...193..189J): H<sup>-</sup> (1400–10080 K, λ ≥ 0.1823 µm)
+      - [John (1978)](https://ui.adsabs.harvard.edu/abs/1978A&A....67..395J): H<sub>2</sub><sup>-</sup> (1008–8400 K, Δk² ≤ 0.15)
     - Photoionization
       - [Verner & Yakovlev (1995)](https://ui.adsabs.harvard.edu/abs/1995A&AS..109..125V)
       - [Verner et al. (1996)](https://ui.adsabs.harvard.edu/abs/1996ApJ...465..487V)
       - [Mathisen's compilation](https://inis.iaea.org/search/search.aspx?orig_q=RN:16033032)
       - [TOPbase](https://tiptopbase.obspm.fr/topbase/content)
-      - [Ohmura & Ohmura (1960)](https://doi.org/10.1103/PhysRev.118.154): H<sup>-</sup>
+      - [John (1988)](https://ui.adsabs.harvard.edu/abs/1988A&A...193..189J): H<sup>-</sup> (0.125 µm to the photodetachment threshold)
       - [Yan et al. (2001)](https://iopscience.iop.org/article/10.1086/322775): H<sub>2</sub>
     - Collision-induced absorption (EXPERIMENTAL)
       - [HITRAN](https://hitran.org/cia/)

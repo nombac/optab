@@ -148,14 +148,12 @@ CONTAINS
 
     DO j = js, je
        theta = 5040d0 / temp(j)
-       ! Following Phoenix, extend the temperature range.
-       !      IF(theta < 0.5d0 .OR. theta > 3.6d0) CYCLE
+       IF(theta < 0.5d0 .OR. theta > 3.6d0) CYCLE
 
        DO k = ks, ke
           lambda = 1d0 / grd(k) * cm_to_micron
 
-          ! Following Phoenix, extrapolate to shorter wavelengths.
-          lambda = MAX(lambda, 0.1823d0)
+          IF(grd(k) > cm_to_micron / 0.1823d0) CYCLE
           IF(lambda < 0.3645d0) THEN
              a = a2
           ELSE
@@ -168,8 +166,7 @@ CONTAINS
                   (lambda**2 * a(1,n) + a(2,n) + a(3,n) / lambda + a(4,n) / lambda**2 + &
                   a(5,n) / lambda**3 + a(6,n) / lambda**4)
           END DO
-          ! f can be negative when temp(j) is as low as 300K.
-          coeff(k,j) = MAX(1d-29 * f, 0d0)
+          coeff(k,j) = 1d-29 * f
        END DO
     END DO
 
@@ -252,6 +249,8 @@ CONTAINS
 
     DO j = js, je
        theta = 5040d0 / temp(j)
+       ! Restrict the fit to the grid in John (1978), Table 1.
+       IF(theta < 0.6d0 .OR. theta > 5d0) CYCLE
        DO k = ks, ke
           lambda = 1d0 / grd(k) * cm_to_micron
           dk2 = 0.09113d0 / lambda
@@ -260,9 +259,9 @@ CONTAINS
           f = 0
           DO n = 0, 2
              f = f + theta**(DBLE(n) / 2d0) * &
-                  (dk2**(-2) * a(n) + b(n) + c(n) * dk2 + c(n) * dk2**2)
+                  (dk2**(-2) * a(n) + b(n) + c(n) * dk2 + d(n) * dk2**2)
           END DO
-          coeff(k,j) = MAX(1d-26 * f, 0d0)
+          coeff(k,j) = 1d-26 * f
        END DO
     END DO
     
