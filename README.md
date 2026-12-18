@@ -9,6 +9,7 @@ To execute radiation hydrodynamics simulations, the equation of state and opacit
   - Line absorption
     - Atomic lines
       - [Kurucz](http://kurucz.harvard.edu/)
+      - [CHIANTI and APAP](database/README.md#chianti_apap-optional) (optional supplement for 152 ions)
     - Molecular lines
       - [HITRAN](https://hitran.org/)
       - [Exomol](https://www.exomol.com/)

@@ -311,6 +311,7 @@ cat <<EOF > input/fort.5
 line_molecules = 1           ! molecular lines
 line_kurucz_gfpred = 1       ! Kurucz gfpred lines
 line_kurucz_gfall = 1        ! Kurucz gfall lines
+line_chianti_apap = 0        ! supplementary atomic lines
 rayleigh_scattering_h2 = 1   ! Rayleigh scattering by H2
 rayleigh_scattering_he = 1   ! Rayleigh scattering by He
 rayleigh_scattering_h = 1    ! Rayleigh scattering by H

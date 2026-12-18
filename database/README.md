@@ -111,6 +111,46 @@ To use the new database, copy the generated `TOPbase.h5` to `database/h5/` after
    python3 get_kurucz_gfgam.py
    ```
 
+### `CHIANTI_APAP/` (optional)
+
+This supplement adds 2,918,633 bound-bound lines from 152 ions absent from
+GFALL (08 Oct 2017) and GFPRED (26 Apr 2018). It uses [CHIANTI](https://www.chiantidatabase.org/)
+for 26 ions and [APAP](https://www.apap-network.org/) for 126, including the Mao
+datasets for Fe XIX and Fe XX. See [sources.csv](CHIANTI_APAP/sources.csv)
+for the selected files, SHA-256 digests and expected counts.
+
+The 152-ion reader requires a new HDF5 file. To keep a 151-ion database,
+use a separate database directory with a copy of `CHIANTI_APAP/` and
+`h5/NIST.h5`. Use the new file as `input/h5/CHIANTI_APAP.h5` in the new run.
+
+After building `h5/NIST.h5`, run the following from `database/` with Python 3.10+
+and NumPy and h5py installed.
+
+```bash
+python3 CHIANTI_APAP/get_chianti_apap.py
+```
+
+The script caches the source files in `CHIANTI_APAP/raw/`, checks their digests
+and creates `h5/CHIANTI_APAP.h5`. It stops on a mismatch or an existing output.
+Set `line_chianti_apap = 1` in the `&switches` namelist of `input/fort.5` to
+enable the supplement. The default is 0. The sample script generates this
+namelist. Set the switch there if using that script.
+
+- Partition functions use the bound levels of each selected source. This
+  leaves the EOS unchanged. NIST supplies masses and the CHIANTI ionization limits.
+- CHIANTI uses observed energies where available and theoretical energies
+  where marked by −1. Wavenumbers use absolute wavelengths. E1 candidates
+  require a parity change, |ΔJ| ≤ 1 and Jₗ + Jᵤ ≥ 1. Fe XVIII and Fe XXV also require
+  positive gf and agreement within 1% for both gf vs. A and wavelength vs.
+  level separation.
+- APAP uses ADF04 level differences and dipole Born limits, with the same E1
+  selection rules and a 1% consistency check between gf and A.
+- Doppler broadening is thermal. For Voigt profiles the Lorentz half-width
+  is the sum of the upper and lower radiative decay rates divided by 4πc
+  in cm⁻¹. Rates include all bound radiative branches before absorption
+  selection. Stark and van der Waals broadening are omitted for these ions.
+  This approximation may affect spectra at high pressure.
+
 ### `Exomol/`
 - This directory is a workspace for [Exomol](https://www.exomol.com/) molecular linelists. 
 > The following procedure is for `1H2-16O__POKAZATEL`. Repeat it for other species.
