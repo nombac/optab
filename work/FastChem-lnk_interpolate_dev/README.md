@@ -27,7 +27,9 @@ In this section, we outline the process of running FastChem with tabulated lnK f
    cmake --build build
    ```
 
-   The first configuration needs internet access. CMake downloads Boost 1.81.0, verifies its SHA-256 digest and uses the headers in the build directory. A separate Boost installation is unnecessary. The patch builds the standalone `./fastchem` executable with `cpp_bin_float_quad` and writes 17 decimal places in scientific notation. It does not support the Python wrapper.
+   The first configure and build steps require internet access. CMake downloads Boost 1.81.0, GMP 6.3.0 and MPFR 4.2.2 and verifies each SHA-256 digest. It uses the Boost headers and builds GMP and MPFR under `build/_deps/mp` using `make` and `m4` from the Xcode command line tools. No separate installation or administrator privileges are required.
+
+   The standalone `./fastchem` executable links GMP and MPFR statically. The solver uses Boost.Multiprecision with a 114-bit MPFR significand. FastChem converts number densities to double precision for output and writes 17 decimal places in scientific notation. The patch does not support the Python wrapper.
 
    CMake generates copies of the solver sources under `build/quad` to adapt template instantiations and math calls. Use a separate checkout for unpatched builds.
 

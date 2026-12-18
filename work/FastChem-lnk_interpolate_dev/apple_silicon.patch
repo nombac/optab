@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 33495be..440cf2b 100644
+index 33495be..1e6a1bb 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -73,6 +73,46 @@ find_package(OpenMP)
+@@ -73,6 +73,70 @@ find_package(OpenMP)
  include(FetchContent)
  
  
@@ -18,6 +18,28 @@ index 33495be..440cf2b 100644
 +    URL_HASH SHA256=71feeed900fbccca04a3b4f2f84a7c217186f28a940ed8b7ed4725986baf99fa
 +    SOURCE_SUBDIR boost)
 +  FetchContent_MakeAvailable(boost)
++
++  # Build the two Autotools libraries in a private prefix.
++  include(ExternalProject)
++  find_program(FASTCHEM_MAKE make REQUIRED)
++  set(mp_prefix "${CMAKE_CURRENT_BINARY_DIR}/_deps/mp")
++  function(build_static name url sha256)
++    # CMake 3.18 has BUILD_BYPRODUCTS but no INSTALL_BYPRODUCTS.
++    ExternalProject_Add(${name}
++      URL "${url}" URL_HASH "SHA256=${sha256}"
++      TLS_VERIFY ON
++      CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E env "CC=/usr/bin/cc"
++        <SOURCE_DIR>/configure "--prefix=${mp_prefix}" --disable-shared --enable-static ${ARGN}
++      BUILD_COMMAND "${FASTCHEM_MAKE}"
++        COMMAND "${FASTCHEM_MAKE}" install
++      BUILD_BYPRODUCTS "${mp_prefix}/lib/lib${name}.a"
++      INSTALL_COMMAND "")
++  endfunction()
++  build_static(gmp https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz
++    a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898)
++  build_static(mpfr https://www.mpfr.org/mpfr-4.2.2/mpfr-4.2.2.tar.xz
++    b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01
++    "--with-gmp=${mp_prefix}" DEPENDS gmp)
 +
 +  # Instantiate the solver once, together with main. Only edit build copies.
 +  set(quad_sources)
@@ -41,7 +63,9 @@ index 33495be..440cf2b 100644
 +  set_target_properties(fastchem PROPERTIES CXX_STANDARD 17 UNITY_BUILD ON UNITY_BUILD_BATCH_SIZE 0)
 +  target_compile_options(fastchem PRIVATE -O2)
 +  target_include_directories(fastchem PRIVATE fastchem_src)
-+  target_include_directories(fastchem SYSTEM PRIVATE "${boost_SOURCE_DIR}")
++  add_dependencies(fastchem mpfr)
++  target_include_directories(fastchem SYSTEM PRIVATE "${boost_SOURCE_DIR}" "${mp_prefix}/include")
++  target_link_libraries(fastchem PRIVATE "${mp_prefix}/lib/libmpfr.a" "${mp_prefix}/lib/libgmp.a")
 +  file(MAKE_DIRECTORY "${CMAKE_SOURCE_DIR}/output")
 +  return()
 +endif()
@@ -194,15 +218,15 @@ index 0ec8dbf..df6e7bb 100644
  
  
 diff --git a/fastchem_src/species_struct.h b/fastchem_src/species_struct.h
-index d8b7545..e641ce4 100644
+index d8b7545..546db0e 100644
 --- a/fastchem_src/species_struct.h
 +++ b/fastchem_src/species_struct.h
-@@ -22,13 +22,22 @@
+@@ -22,13 +22,25 @@
  #ifndef _species_struct_h
  #define _species_struct_h
  
 -#include "../_deps/boost_math-src/include/boost/math/interpolators/cardinal_cubic_b_spline.hpp"
-+#include <boost/multiprecision/cpp_bin_float.hpp>
++#include <boost/multiprecision/mpfr.hpp>
 +#include <boost/math/interpolators/cardinal_cubic_b_spline.hpp>
  
  #include <vector>
@@ -210,7 +234,10 @@ index d8b7545..e641ce4 100644
  
  
  namespace fastchem {
-+using Real = boost::multiprecision::cpp_bin_float_quad;
++// Boost 1.81 maps 34 decimal digits to a 114-bit MPFR significand.
++using Real = boost::multiprecision::number<
++    boost::multiprecision::mpfr_float_backend<34, boost::multiprecision::allocate_stack>,
++    boost::multiprecision::et_off>;
 +// Allow argument-dependent lookup for Boost numbers and standard arithmetic.
 +using std::exp;
 +using std::fabs;
