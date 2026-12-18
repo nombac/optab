@@ -119,7 +119,7 @@ def main():
                 cells = re.findall(r'<td[^>]*>(.*?)</td>', row_html,
                                    re.DOTALL)
                 if len(cells) < 9:
-                    continue
+                    raise ValueError(f'Incomplete HITRAN row for {mol_formula}: {row_html}')
 
                 gid = strip_tags(cells[0])
                 lid = strip_tags(cells[1])
@@ -144,9 +144,6 @@ def main():
     def download_q(n):
         fname = f'q{n}.txt'
         url = f'https://hitran.org/data/Q/{fname}'
-        r = requests.head(url, allow_redirects=True)
-        if r.status_code != 200:
-            return f'URL {url} not found'
         r = requests.get(url)
         r.raise_for_status()
         with open(os.path.join('Q', fname), 'wb') as fout:
@@ -158,11 +155,7 @@ def main():
                    for n in sorted(global_ids)}
         for future in tqdm(as_completed(futures), total=len(futures),
                            desc='Downloading Q files'):
-            n = futures[future]
-            try:
-                future.result()
-            except Exception as e:
-                print(f'Error downloading q{n}.txt: {e}')
+            future.result()
 
 
 if __name__ == '__main__':

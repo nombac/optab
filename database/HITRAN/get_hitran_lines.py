@@ -43,7 +43,7 @@ urls_and_files = [
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=36%2C37%2C38&vib_bands=&numin=0&numax=', '07_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=39%2C40%2C41&vib_bands=&numin=0&numax=', '08_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=42%2C43%2C137%2C138&vib_bands=&numin=0&numax=', '09_HITRAN.par'),
-    ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=44%2C130&vib_bands=&numin=0&numax=', '10_HITRAN.par'),
+    ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=44%2C130%2C149&vib_bands=&numin=0&numax=', '10_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=45%2C46&vib_bands=&numin=0&numax=', '11_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=47%2C117&vib_bands=&numin=0&numax=', '12_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=48%2C49%2C50&vib_bands=&numin=0&numax=', '13_HITRAN.par'),
@@ -64,7 +64,7 @@ urls_and_files = [
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=79&vib_bands=&numin=0&numax=', '28_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=80%2C119&vib_bands=&numin=0&numax=', '29_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=81%2C82%2C83&vib_bands=&numin=0&numax=', '31_HITRAN.par'),
-    ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=84&vib_bands=&numin=0&numax=', '32_HITRAN.par'),
+    ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=84%2C150&vib_bands=&numin=0&numax=', '32_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=85&vib_bands=&numin=0&numax=', '33_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=86&vib_bands=&numin=0&numax=', '34_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=87&vib_bands=&numin=0&numax=', '36_HITRAN.par'),
@@ -81,7 +81,7 @@ urls_and_files = [
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=123&vib_bands=&numin=0&numax=', '48_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=124%2C125&vib_bands=&numin=0&numax=', '49_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=146%2C147%2C148&vib_bands=&numin=0&numax=', '50_HITRAN.par'),
-    ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=144&vib_bands=&numin=0&numax=', '51_HITRAN.par'),
+    ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=144%2C151&vib_bands=&numin=0&numax=', '51_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=139%2C140%2C141%2C142%2C143&vib_bands=&numin=0&numax=', '52_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=131%2C132%2C133%2C134&vib_bands=&numin=0&numax=', '53_HITRAN.par'),
     ('https://hitran.org/lbl/5?output_format_id=1&iso_ids_list=145&vib_bands=&numin=0&numax=', '54_HITRAN.par'),
@@ -128,13 +128,12 @@ for URL, parfile in urls_and_files:
 
         # Download the file using requests
         response = requests.get(file_url)
-        if response.status_code == 200:
-            filepath = os.path.join('original', parfile)
-            with open(filepath, 'wb') as f:
-                f.write(response.content)
-            print(f'File downloaded successfully to {filepath}.')
-        else:
-            print('Failed to download the file.')
+        response.raise_for_status()
+        if not response.content[:2].strip().isdigit() or int(response.content[:2]) != int(parfile[:2]):
+            raise ValueError(f'Invalid HITRAN line data for {parfile}')
+        with open(filepath, 'xb') as f:
+            f.write(response.content)
+        print(f'File downloaded successfully to {filepath}.')
 
     finally:
         driver.quit()
@@ -161,19 +160,18 @@ if zip_targets:
         zip_url = f'https://hitran.org/files/LBLstatic/{mol_id}/{mol_id}_hit24.zip'
         print(f'Downloading {zip_url} ...')
         response = session.get(zip_url)
-        if response.status_code == 200:
-            with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
-                # Find the .par file inside the zip
-                par_files = [n for n in zf.namelist() if n.endswith('.par')]
-                if par_files:
-                    # Extract and rename to XX_HITRAN.par
-                    with zf.open(par_files[0]) as src, open(filepath, 'wb') as dst:
-                        dst.write(src.read())
-                    print(f'File extracted and saved to {filepath}.')
-                else:
-                    print(f'No .par file found in {zip_url}.')
-        else:
-            print(f'Failed to download {zip_url} (status {response.status_code}).')
+        if '/login/' in response.url:
+            raise RuntimeError(f'HITRAN login required for {zip_url}')
+        response.raise_for_status()
+        with zipfile.ZipFile(io.BytesIO(response.content)) as zf:
+            par_files = [n for n in zf.namelist() if n.lower().endswith('.par')]
+            if len(par_files) != 1:
+                raise ValueError(f'Expected one .par file in {zip_url}, found {par_files}')
+            data = zf.read(par_files[0])
+            if not data or int(data[:2]) != mol_id:
+                raise ValueError(f'Invalid molecule data in {zip_url}')
+            with open(filepath, 'xb') as dst:
+                dst.write(data)
+            print(f'File extracted and saved to {filepath}.')
 else:
     print('All zip files already exist, skipping.')
-

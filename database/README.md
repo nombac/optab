@@ -63,9 +63,9 @@ To use the new database, copy the generated `TOPbase.h5` to `database/h5/` after
    ```bash
    cd HITRAN/
    ```
-1. [HITRAN Isotopologue Metadata](https://hitran.org/docs/iso-meta/) and the partition function files (**REQUIREMENT: [`w3m`](https://w3m.sourceforge.net/)**):
+1. [HITRAN Isotopologue Metadata](https://hitran.org/docs/iso-meta/) and the partition function files (**REQUIREMENT: Python packages `requests` and `tqdm`**):
    ```bash
-   python3 get_hitran_meta.py
+   python3 fetch_hitran_meta.py
    ```
 1. Linelists (`.par` files):
    1. [`LBL`](https://hitran.org/lbl/) (**REQUIREMENT: Google Chrome, selenium (Python package), webdriver_manager (Python package)**):
