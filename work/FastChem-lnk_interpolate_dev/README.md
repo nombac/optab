@@ -1,6 +1,6 @@
 # Calculating a Chemical Abundance Table Using FastChem
 
-In this section, we outline the process of running FastChem with tabulated lnK files, as opposed to using fitting functions for lnK. This is achieved by employing the `lnk_interpolate_dev` branch. The utility `prep_FastChem` is employed to generate lnK files for molecules. These files are derived from the original fitting functions. In contrast, lnK files for atomic ions are produced from the energy level data utilized in Optab.
+In this section, we outline the process of running FastChem with tabulated lnK files, as opposed to using fitting functions for lnK. This is achieved by employing the `lnk_interpolate_dev` branch. The utility `prep_FastChem` is employed to generate lnK files for molecules. H₂ and H₂⁺ use explicit bound levels. Other molecular constants use the original fitting functions. In contrast, lnK files for atomic ions are produced from the energy level data utilized in Optab.
 
 **Warning**: It is important to note that for certain atomic ions at elevated temperatures, the lnK values may be subject to inaccuracies, specifically underestimations. This is because these values are calculated using NIST energy level data, which does not comprehensively cover higher levels.
 
@@ -47,6 +47,15 @@ In this section, we outline the process of running FastChem with tabulated lnK f
    cmake .. && make
    cd ..
    ```
+1. **Generate the H₂⁺ levels once before running the preprocessor.**
+
+   With NumPy and SciPy installed, run the following in a fresh checkout.
+   If the verified table is already in place, proceed to the next step.
+
+   ```bash
+   python3 "$OPTAB/database/H2plus/get_h2plus.py"
+   ```
+
 1. **Generate necessary files for `FastChem` including lnK files in `input/`:**
    ```
    cd $OPTAB/work/FastChem-lnk_interpolate_dev/input
@@ -59,7 +68,7 @@ In this section, we outline the process of running FastChem with tabulated lnK f
    make prep_FastChem
    ```
 
-   - Verify the settings in` prep_FastChem.dat`, including the label, temperature grid, and pressure grid.
+   - Use a new label and an unused output path. Verify the settings in` prep_FastChem.dat`, including the label, temperature grid, and pressure grid.
 
    ```
    ./prep_FastChem
@@ -81,3 +90,24 @@ In this section, we outline the process of running FastChem with tabulated lnK f
    ./fastchem input/config.input_<label>
    ```
    - Find the created chemical abundance table at `output/<label>.dat`. Here, `<label>` is `sample` in the default setting.
+
+## Hydrogen and gas thermodynamics
+
+For 2H ⇌ H₂ use 302 ground electronic state levels from the Dunham
+coefficients of [Popovas & Jørgensen (2016)](https://doi.org/10.1051/0004-6361/201527209).
+The ortho/para ratio is in thermal equilibrium. The nuclear spin factors
+are 1/4 for even rotation and 3/4 for odd rotation.
+For 2H ⇌ H₂⁺ + e⁻ combine hydrogen ionization with H + H⁺ association.
+The same nuclear spin convention applies, with electronic degeneracy 2.
+Both reactions use dimensionless pressure equilibrium constants at 1 bar.
+The finite level sums are used on the entire grid, including above 10,000 K.
+
+The [H₂⁺ generator](../../database/H2plus/README.md) derives 423 ground-state
+levels from the published potential and validates the partition function.
+The preprocessor reads `H2plus/h2plus.dat` under `OPTAB_DATABASE_DIR`.
+
+For the optional thermodynamic output keep the generated `thermo_<label>.dat`
+with the matching ln K tables. Run FastChem in number density (ND) mode
+on the exact temperature grid used by the preprocessor. Check convergence
+and element conservation in the monitor file before conversion.
+See [the EOS conversion example](../../eos/README.md#fastchem-thermodynamics).
