@@ -151,3 +151,50 @@ The allocation of indices for species within the number density array, ndens, is
 | 10099 | H2+       |
 | 10100 | HeH+      |
 | 10101 | H3+       |
+
+## FastChem thermodynamics
+
+Build with HDF5 and LAPACK (Accelerate on macOS). The two-argument
+converter still writes an abundance table with the FastChem density.
+For gas thermodynamics, pass two more paths as shown below. Use a fresh
+output directory. Existing HDF5 files are protected against replacement.
+
+```bash
+make -C "$OPTAB/eos/src" convert_FastChem
+mkdir eos-sample
+cd eos-sample
+cp "$OPTAB/eos/FastChem/list_id_FastChem.txt" .
+"$OPTAB/eos/src/convert_FastChem" "$FASTCHEM/output/sample.dat" HCN \
+  "$FASTCHEM/input/thermo_sample.dat" \
+  "$FASTCHEM/fastchem_src/chem_input/chemical_elements.dat"
+```
+
+This creates `sample.h5`. Use the thermal table from the same
+[preparation run](../work/FastChem-lnk_interpolate_dev/README.md) and the
+element masses from that FastChem build. Only ND output at the tabulated
+temperatures is supported. Each additional dataset is a vector of `n_layer`
+double precision values.
+
+| Dataset | Quantity | Unit |
+| --- | --- | --- |
+| `eint` | Specific internal energy relative to separated neutral ground-state atoms and free electrons | erg/g |
+| `cv` | Equilibrium specific heat at constant volume | erg/(g K) |
+| `gamma1` | First adiabatic exponent (∂ ln P / ∂ ln ρ) at constant entropy | dimensionless |
+
+In this mode `rho` is the mass density of conserved elements in g/cm³.
+Free electrons contribute pressure and energy. Their mass is already
+included in the neutral atomic masses. The abundance columns remain
+unchanged. All FastChem species participate before the opacity ID mapping.
+
+The calculation assumes chemical equilibrium in an ideal gas and excludes
+radiation and pressure ionization. It differentiates element and charge
+conservation at each point using analytic temperature derivatives of
+partition functions and equilibrium constants. The tabulation sets the
+remaining fitted constants to their numerical floor at 10,000 K. Values
+at the boundary use the high-temperature branch. Do not differentiate
+across that discontinuity. For the 17-element GS98 test (449 species,
+21 pressures from 10⁻¹⁰ to 10³ bar), maximum absolute jumps relative to
+the low-temperature limit were 0.05188% in energy, 0.08254% in heat
+capacity and 0.01076% in the first adiabatic exponent. These values depend
+on composition and pressure. Incomplete atomic and molecular level sets
+also limit accuracy at high temperatures.

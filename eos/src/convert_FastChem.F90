@@ -2,15 +2,17 @@
 PROGRAM convert_FastChem
 
   USE ISO_FORTRAN_ENV
+  USE thermodynamics_module
   USE HDF5
   USE H5LT
   USE const_module, ONLY : k_bol, amu
   
   IMPLICIT NONE
 
-  CHARACTER*32768 :: linebuf, linebuf0
   INTEGER, PARAMETER :: imax = 4096
-  CHARACTER*16 :: b(imax)
+  ! FastChem writes five leading fields and 16-character species fields with tabs.
+  CHARACTER(17*(imax+5)) :: linebuf, linebuf0
+  CHARACTER*16 :: b(imax+1)
   CHARACTER*16, ALLOCATABLE :: species(:)
   INTEGER(INT32) :: i, i0, iostat, j, jmax, k, kmax, error
   INTEGER(INT32), ALLOCATABLE :: id(:)
@@ -27,11 +29,17 @@ PROGRAM convert_FastChem
   INTEGER(INT32) :: length, status
   CHARACTER(:), ALLOCATABLE :: filename
   CHARACTER(16) :: hcn_mode
-  LOGICAL :: sum_hnc
+  LOGICAL :: sum_hnc, with_thermo
+  CHARACTER(4096) :: table, elements
+  REAL(REAL64), ALLOCATABLE :: eint(:), cv(:), gamma1(:)
   INTRINSIC :: COMMAND_ARGUMENT_COUNT, GET_COMMAND_ARGUMENT
 
-  IF(COMMAND_ARGUMENT_COUNT() < 2) THEN
-     PRINT *, 'Usage: convert_FastChem <FastChem_output> <HCN|HCN+HNC>'
+  with_thermo = COMMAND_ARGUMENT_COUNT()==4
+  IF (with_thermo) THEN
+     CALL GET_COMMAND_ARGUMENT(3,table)
+     CALL GET_COMMAND_ARGUMENT(4,elements)
+  ELSE IF (COMMAND_ARGUMENT_COUNT()/=2) THEN
+     PRINT *, 'Usage: convert_FastChem <FastChem_output> <HCN|HCN+HNC> [thermo_file chemical_elements.dat]'
      PRINT *, '  HCN      use C1H1N1_1 (HCN) only       -- for HITRAN'
      PRINT *, '  HCN+HNC  use C1H1N1_1 (HCN) + C1H1N1_2 (HNC) -- for ExoMol'
      ERROR STOP
@@ -50,14 +58,15 @@ PROGRAM convert_FastChem
      sum_hnc = .TRUE.
      PRINT *, 'HCN+HNC mode: C1H1N1_1 (HCN) + C1H1N1_2 (HNC) -- for ExoMol'
   ELSE
-     PRINT *, 'Usage: convert_FastChem <FastChem_output> <HCN|HCN+HNC>'
+     PRINT *, 'Usage: convert_FastChem <FastChem_output> <HCN|HCN+HNC> [thermo_file chemical_elements.dat]'
      PRINT *, '  HCN      use C1H1N1_1 (HCN) only       -- for HITRAN'
      PRINT *, '  HCN+HNC  use C1H1N1_1 (HCN) + C1H1N1_2 (HNC) -- for ExoMol'
      ERROR STOP
   END IF
   
   OPEN(1, FILE=filename, STATUS='OLD')
-  READ(1,'(A)') linebuf0
+  READ(1,'(A)',ADVANCE='NO',IOSTAT=iostat) linebuf0
+  IF (iostat/=iostat_eor) ERROR STOP 'FastChem header too long or unreadable'
 
   ! count # of layers
   jmax = 0
@@ -67,16 +76,24 @@ PROGRAM convert_FastChem
      jmax = jmax + 1
   END DO
 
+  IF (jmax==0 .OR. INDEX(linebuf0,'e-')==0) ERROR STOP 'Missing FastChem layers or electron column'
   linebuf = linebuf0(INDEX(linebuf0,"e-"):)
 
   ! count # of columns
   i0 = 1
   DO
      READ(linebuf,*,IOSTAT=iostat) (b(i), i = 1, i0)
-     IF(iostat /= 0) EXIT
+     IF(iostat == iostat_end) EXIT
+     IF(iostat /= 0) ERROR STOP 'Invalid FastChem header'
+     IF(i0>imax) ERROR STOP 'Too many FastChem columns'
      i0 = i0 + 1
   END DO
   i0 = i0 - 1
+
+  IF (with_thermo) THEN
+     CALL load_thermo(b(:i0),table,elements)
+     ALLOCATE(eint(jmax),cv(jmax),gamma1(jmax))
+  END IF
 
   ! read OPAC id list
   OPEN(2, FILE='list_id_FastChem.txt', STATUS='OLD')
@@ -116,7 +133,14 @@ PROGRAM convert_FastChem
      READ(1,*) pres(j), temp(j), dummy, n(1,j), rho(j), (x(i), i = 1, i0)
 #define BAR (1e6)     
      pres(j) = pres(j) * BAR
-     rho(j) = (amu * rho(j)) * n(1,j)
+     IF (with_thermo) THEN
+#ifdef MIXING_RATIO_INSTEAD_OF_NUMBER_DENSITY
+        ERROR STOP 'Thermodynamics requires ND output'
+#endif
+        CALL equilibrium_eos(temp(j),x(:i0),rho(j),eint(j),cv(j),gamma1(j))
+     ELSE
+        rho(j) = (amu * rho(j)) * n(1,j)
+     END IF
      DO k = 1, kmax
         DO i = 1, i0
            IF(TRIM(b(i)) == TRIM(species(k))) THEN
@@ -135,7 +159,9 @@ PROGRAM convert_FastChem
 
   ! hdf5 output
   CALL h5open_f(error)
-  CALL h5Fcreate_f(filename(INDEX(filename,'/',.TRUE.)+1:INDEX(filename,'.',.TRUE.))//'h5', H5F_ACC_TRUNC_F, file_id, error)
+  CALL h5Fcreate_f(filename(INDEX(filename,'/',.TRUE.)+1:INDEX(filename,'.',.TRUE.))//'h5', &
+       H5F_ACC_EXCL_F, file_id, error)
+  IF (error/=0) ERROR STOP 'Cannot create new EOS file; check output path and existing files'
   dim1 = [1]
   CALL h5LTmake_dataset_f(file_id, 'n_layer', 1, dim1, H5T_STD_I32LE, jmax, error)
   CALL h5LTmake_dataset_f(file_id, 'n_species', 1, dim1, H5T_STD_I32LE, NUMBER_SPECIES_ARRAY, error)
@@ -143,6 +169,15 @@ PROGRAM convert_FastChem
   CALL h5LTmake_dataset_f(file_id, 'temp', 1, dim1, H5T_IEEE_F64LE, temp, error)
   CALL h5LTmake_dataset_f(file_id, 'pres', 1, dim1, H5T_IEEE_F64LE, pres, error)
   CALL h5LTmake_dataset_f(file_id, 'rho' , 1, dim1, H5T_IEEE_F64LE, rho , error)
+  IF (error/=0) ERROR STOP 'Cannot write rho'
+  IF (with_thermo) THEN
+     CALL h5LTmake_dataset_f(file_id, 'eint', 1, dim1, H5T_IEEE_F64LE, eint, error)
+     IF (error/=0) ERROR STOP 'Cannot write eint'
+     CALL h5LTmake_dataset_f(file_id, 'cv', 1, dim1, H5T_IEEE_F64LE, cv, error)
+     IF (error/=0) ERROR STOP 'Cannot write cv'
+     CALL h5LTmake_dataset_f(file_id, 'gamma1', 1, dim1, H5T_IEEE_F64LE, gamma1, error)
+     IF (error/=0) ERROR STOP 'Cannot write gamma1'
+  END IF
   dim2 = [NUMBER_SPECIES_ARRAY,jmax]
   CALL h5LTmake_dataset_f(file_id, 'ndens', 2, dim2, H5T_IEEE_F64LE, n, error)
 

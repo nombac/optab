@@ -17,8 +17,13 @@ convert_Phoenix: const_module.o convert_Phoenix.o string_module.o
 convert_TEA: const_module.o convert_TEA.o string_module.o
 	$(FC) -o $(BIN)/$@ $^ $(LDFLAGS)
 
-convert_FastChem: const_module.o convert_FastChem.o string_module.o
-	$(FC) -o $(BIN)/$@ $^ $(LDFLAGS)
+LAPACK_LIBS ?= -llapack -lblas
+ifeq ($(shell uname -s),Darwin)
+LAPACK_LIBS = -framework Accelerate
+endif
+
+convert_FastChem: const_module.o thermodynamics_module.o convert_FastChem.o string_module.o
+	$(FC) -o $(BIN)/$@ $^ $(LDFLAGS) $(LAPACK_LIBS)
 
 list_id: list_id.o
 	$(FC) -o $(BIN)/$@ $^ $(LDFLAGS)
@@ -29,7 +34,9 @@ convert_Phoenix.o: const_module.o string_module.o
 
 convert_TEA.o: const_module.o string_module.o
 
-convert_FastChem.o: const_module.o string_module.o
+thermodynamics_module.o: const_module.o
+
+convert_FastChem.o: const_module.o string_module.o thermodynamics_module.o
 
 list_id.o:
 
