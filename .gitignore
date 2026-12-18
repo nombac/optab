@@ -59,9 +59,12 @@ eos/src/convert_TEA
 sample/sample_100.sh
 sample/sample_100/
 
-# Work output
-work/FastChem-lnk_interpolate_dev/output_100/
-
-# Generated H2+ levels and the former local copy
+# FastChem preprocessing and generated EOS files
+/eos/src/prep_FastChem
+/eos/FastChem/input/lnK_*/
+/eos/FastChem/input/lnK_*.dat
+/eos/FastChem/input/config.input_*
+/eos/FastChem/input/tpgrid_*.dat
+/eos/FastChem/input/thermo_*.dat
+/eos/FastChem/*.h5
 /database/H2plus/h2plus.dat
-/work/FastChem-lnk_interpolate_dev/input/h2plus.dat

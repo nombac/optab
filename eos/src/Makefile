@@ -11,6 +11,11 @@ BIN = .
 
 all: convert_Phoenix convert_TEA convert_FastChem
 
+prep_FastChem: prep_FastChem.o const_module.o
+	$(FC) -o $(BIN)/$@ $^ $(LDFLAGS)
+
+prep_FastChem.o: const_module.o
+
 convert_Phoenix: const_module.o convert_Phoenix.o string_module.o
 	$(FC) -o $(BIN)/$@ $^ $(LDFLAGS)
 
@@ -46,4 +51,4 @@ string_module.o:
 	$(FC) -c $(FFLAGS) -o $@ $<
 
 clean:
-	-\rm *.o a.out *~ *.mod list_id convert_Phoenix convert_TEA convert_FastChem
+	-\rm *.o a.out *~ *.mod list_id prep_FastChem convert_Phoenix convert_TEA convert_FastChem

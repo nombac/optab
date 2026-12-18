@@ -5,6 +5,8 @@ To execute radiation hydrodynamics simulations, the equation of state and opacit
 
 <img src="./eos/FastChem/sample_100.png" width="160"><img src="./sample/sample_100/output/ross.png" width="160"><img src="./sample/sample_100/output/pla.png" width="160"><img src="./sample/sample_100/output/pla2.png" width="160"><img src="./sample/sample_100/output/mono_03000.png" width="160">
 
+[Build the bundled FastChem solver](eos/FastChem.md) to calculate equilibrium abundances and [gas thermodynamics](eos/README.md#fastchem-thermodynamics).
+
 ### Opacity sources currently implemented
   - Line absorption
     - Atomic lines

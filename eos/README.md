@@ -1,5 +1,7 @@
 # Preparing chemical abundance tables for `optab`
 
+See [FastChem in Optab](FastChem.md) for the bundled solver and input preparation.
+
 ## Overview
 A chemical abundance table consists of sets of *P* (pressure), *T* (temperature), and *N<sub>i</sub>* (number density of species *i*) like below, which should be converted to a specific HDF5 format to be read by `optab`.
 
@@ -170,7 +172,7 @@ cp "$OPTAB/eos/FastChem/list_id_FastChem.txt" .
 ```
 
 This creates `sample.h5`. Use the thermal table from the same
-[preparation run](../work/FastChem-lnk_interpolate_dev/README.md) and the
+[preparation run](FastChem.md) and the
 element masses from that FastChem build. Only ND output at the tabulated
 temperatures is supported. Each additional dataset is a vector of `n_layer`
 double precision values.

@@ -3,20 +3,24 @@
 > ### **CAUTION**
 > It is advisable to begin with a minimal number of layers and closely observe the memory consumption before proceeding to full-scale calculations. For instance, in the sample execution below, the peak memory consumption can reach approximately 1.5GB or more, varying with the level of parallelization.
 
-This section details the creation of opacity tables using a chemical abundance table from [`FastChem`](https://github.com/exoclime/FastChem). Ensure `FastChem` is set up before proceeding. The variables `$FASTCHEM` and `$OPTAB` denote the root directories of FastChem and Optab, respectively.
+1. **Generate a chemical abundance table**
 
-1. **Generate a Chemical Abundance Table with `FastChem`**\
- Follow the instructions in [`work/FastChem-lnk_interpolate_dev/README.md`](../work/FastChem-lnk_interpolate_dev/README.md). By default, the grid is 21 x 21 and evenly spaced in the log T - log P plane (see the image below). (If you plan to use an existing chemical-equilibrium dataset, see [eos/README.md](../eos/README.md).)\
- On Apple Silicon, use the Boost.Multiprecision build described there.
+   Follow the [bundled FastChem instructions](../eos/FastChem.md) to set
+   `OPTAB` and `FASTCHEM`, build the programs and run the 21 × 21 example.
 
-2. **Convert `FastChem` Output to an `optab`-compatible HDF5 File**
+2. **Convert the number densities to HDF5**
+
    ```bash
-   cd $OPTAB/eos/FastChem
-   ../src/convert_Fastchem $FASTCHEM/output/sample.dat
+   cd "$OPTAB/eos/FastChem"
+   ../src/convert_FastChem output/sample.dat HCN
    ```
-   To test `optab` without running FastChem, a sample `FastChem` output is available at `$OPTAB/work/FastChem-lnk_interpolate_dev/output/sample.dat`. In that case, run:
+
+   To skip the equilibrium calculation, build `convert_FastChem` and use
+   the existing example instead. Run from `eos/FastChem` with no existing
+   `sample.h5`.
+
    ```bash
-   ../src/convert_Fastchem $OPTAB/work/FastChem-lnk_interpolate_dev/output/sample.dat
+   ../src/convert_FastChem ../example/sample.dat HCN
    ```
    > Visualize the converted HDF5 file sample.h5 using the following Python script:
    >  ```bash
