@@ -1,126 +1,85 @@
-# Running `Optab` example
+# Reproducing the five Optab sample figures
 
-> ### **CAUTION**
-> It is advisable to begin with a minimal number of layers and closely observe the memory consumption before proceeding to full-scale calculations. For instance, in the sample execution below, the peak memory consumption can reach approximately 1.5GB or more, varying with the level of parallelization.
+## Run the reference calculation
 
-This section details the creation of opacity tables using a chemical abundance table from [`FastChem`](https://github.com/exoclime/FastChem). Ensure `FastChem` is set up before proceeding. The variables `$FASTCHEM` and `$OPTAB` denote the root directories of FastChem and Optab, respectively.
+Start in the Optab repository root. Follow the [build instructions](../README.md)
+and prepare the [opacity database](../database/README.md), including
+`CHIANTI_APAP.h5` (152 ions), HITRAN and HITEMP. Install NumPy, h5py and
+Matplotlib for Python 3. Use Open MPI with `mpirun` on your PATH.
 
-1. **Generate a Chemical Abundance Table with `FastChem`**\
- Follow the instructions in [`work/FastChem-lnk_interpolate_dev/README.md`](../work/FastChem-lnk_interpolate_dev/README.md). By default, the grid is 21 x 21 and evenly spaced in the log T - log P plane (see the image below). (If you plan to use an existing chemical-equilibrium dataset, see [eos/README.md](../eos/README.md).)\
- On Apple Silicon, use the Boost.Multiprecision build described there.
+```bash
+make -C src
+make -C eos/src convert_FastChem
+bash sample/sample.sh
+```
 
-2. **Convert `FastChem` Output to an `optab`-compatible HDF5 File**
-   ```bash
-   cd $OPTAB/eos/FastChem
-   ../src/convert_Fastchem $FASTCHEM/output/sample.dat
-   ```
-   To test `optab` without running FastChem, a sample `FastChem` output is available at `$OPTAB/work/FastChem-lnk_interpolate_dev/output/sample.dat`. In that case, run:
-   ```bash
-   ../src/convert_Fastchem $OPTAB/work/FastChem-lnk_interpolate_dev/output/sample.dat
-   ```
-   > Visualize the converted HDF5 file sample.h5 using the following Python script:
-   >  ```bash
-   >  python3 ../python/eos.py sample.h5 mmw --syms=100
-   >  ```
-   >  <img src="../eos/FastChem/sample.png" width="400">
+The script converts the [bundled FastChem table](../work/FastChem-lnk_interpolate_dev/output/sample.dat)
+in HCN mode, runs Optab with 23 MPI processes and writes 861 HDF5 files
+and five PNGs to `sample/run/output/`. It stops if `sample/run/` already
+exists. Move that directory aside before a new calculation. The reference
+figures below remain in `sample/sample/output/`.
 
-3. **Execute `optab` with the `sample.sh` Script**
-   ```bash
-   cd $OPTAB/sample/
-   bash sample.sh
-   ```
-   This example takes approximately 68 minutes on a 3.3 GHz 12-Core Intel Xeon W processor using 12 MPI processes.
+To redraw all five PNGs from the repository root, run
+`python3 sample/python/plot_sample.py`. This reads `sample/run/input/eos.h5`
+and the 861 saved spectra in `sample/run/output/`. It replaces only the
+five PNGs in that directory. No opacity calculation or database access is needed.
 
-    > **NOTE**  
-    > Adjust the following parameters to align with your system before running the script:
-    > - `EOS` : path to the chemical abundance table in the HDF5 format created in the above step
-    > - `OPTAB` : path to the top directory of `Optab`
-    > - `DATABASE`: path to the top directory of `Optab` database
-    > - `MPIBIN`: path to the directory where `mpirun` is installed
-    > - `jprc`: number of MPI processes
-        
-    Consider reviewing and modifying additional parameters within the script as shown below:		
-   ```bash
-   ...
+## Calculation settings
 
-   #####
-   export EOS='/Volumes/Storage/optab/eos/FastChem/sample.h5'
-   export OPTAB='/Volumes/Storage/optab/'
-   export DATABASE='/Volumes/Storage/optab/database/'
-   export MPIBIN='/opt/local/bin'
-   ...
+| Quantity | Reference values |
+| --- | --- |
+| log₁₀(T / K) | 2.5 to 7.5 in steps of 0.125 (41 points) |
+| log₁₀(P / bar) | −10 to 0 in steps of 0.5 (21 points) |
+| Wavenumber | 10 to 10⁹ cm⁻¹, 100,001 logarithmically spaced points |
+| Radiation temperature for the two-temperature Planck mean | 6,000 K |
+| Atomic lines | Kurucz GFALL and GFPRED, plus 26 CHIANTI and 126 APAP ions |
+| Molecular lines | 155 isotopologues, 115 from HITRAN and 40 from HITEMP |
 
-   ##### SELECT A SINGLE LINE-SOURCE FOR EACH MOLECULAR ISOTOPOLOGUE
-   cat <<EOF > input/species_id.dat
-        Species   Isotopologue  HITRAN    HITEMP        Exomol
-   1    H2O       1H2-16O       0 HITRAN  1 HITEMP      0 POKAZATEL  0 BT2
-   1    H2O       1H2-18O       0 HITRAN  1 HITEMP      0 HotWat78
-   1    H2O       1H2-17O       0 HITRAN  1 HITEMP      0 HotWat78
-   ...
-   56   H3+       1H3_p         1 HITRAN                0 MiZATeP
-   56   H3+       1H2-2H_p                              0 ST
-   999  dummy     dummy                                  0 dummy
-   EOF
+[fort.5](sample/input/fort.5) specifies all switches and line cutoffs.
+TOPbase photoionization uses the same partition functions as the EOS
+to normalize level populations. Mathisen photoionization and
+collision-induced absorption are disabled. [species_id.dat](sample/input/species_id.dat)
+selects one line source per isotopologue. Pressure varies fastest.
+Layer numbers start at 1.
 
-   ##### SELECT OPACITY SOURCES TO BE CONSIDERED (1: SELECTED, 0: NOT SELECTED)
-   cat <<EOF > input/fort.5
-   &switches ! selection of opacity sources
-   line_molecules = 1           ! molecular lines
-   line_kurucz_gfpred = 1       ! Kurucz gfpred lines
-   line_kurucz_gfall = 1        ! Kurucz gfall lines
-   rayleigh_scattering_h2 = 1   ! Rayleigh scattering by H2
-   rayleigh_scattering_he = 1   ! Rayleigh scattering by He
-   rayleigh_scattering_h = 1    ! Rayleigh scattering by H
-   electron_scattering = 1      ! electron scattering
-   cia = 0                      ! Collision-induced absorption (EXPERIMENTAL)
-   photoion_h2 = 1              ! Photoionization by H2
-   photoion_topbase = 1         ! TOPbase photoionization (exclusive with mathisen)
-   photoion_mathisen = 0        ! Mathisen photoionization (exclusive with topbase)
-   photoion_verner = 1          ! Verner photoionization
-   photoion_h_minus = 1         ! Photoionization by H-
-   brems_h_minus = 1            ! Bremsstrahlung by H-
-   brems_h2_minus = 1           ! Bremsstrahlung by H2-
-   brems_atomicions = 1         ! Bremsstrahlung by atomic ions
-   /
-   &cutoffs ! for line evaluation
-   cutoff0_voigt = 1d2 ! cutoff for Voigt profile [in wavelenth(cm^-1)]
-   cutoff0_gauss = 3d0 ! cutoff for Gaussian profile [in gaussian width]
-   delta_crit = 1d-4   ! criteria for discarding weak lines
-   delta_voigt = 1d0   ! criteria for adopting Voigt profile
-   /
-   &radtemp ! radiation temperature for 2-temp Planck-mean opacity
-   temp2 = 6000d0
-   /
-   &grid_log_const ! logarithmic wavenumber grid
-   k_total = 100000 ! total number of grid points
-   grd_min = 1d0    ! min value of wavenumber grid
-   grd_max = 9d0    ! max value of wavenumber grid
-   /
-   &mpi_decomp ! total number of MPI processes = kprc * jprc * mprc * jprc
-   kprc = 1  ! number of processes in wavenumber grid (EXPERIMENTAL)
-   lprc = 1  ! number of processes in line loop (EXPERIMENTAL)
-   mprc = 1  ! number of processes in reading line-block loop (EXPERIMENTAL)
-   jprc = 8  ! number of processes in layer loop
-   /
-   ...
-   EOF
+## Regenerating the equilibrium abundances
 
-   ...
-   ```
+The bundled table preserves the ideal-gas composition used for the figures.
+To calculate a new table, follow the [FastChem instructions](../work/FastChem-lnk_interpolate_dev/README.md)
+with the [sample grid](../work/FastChem-lnk_interpolate_dev/input/prep_FastChem.dat).
+The pressure limits there are −4 and 6 in log₁₀(dyn cm⁻²).
+Use the 27-element solar abundances of Asplund et al. (2009) in
+`element_abundances_solar.dat`. The reference calculation used the
+114-bit MPFR build of FastChem and a chemistry iteration accuracy of
+`1.0e-11`. Set this accuracy in `input/config.input_sample` after running
+`prep_FastChem` and before running FastChem.
 
-1. **Visualize `optab` Output Files**\
-   For each set of (T, P, N<sub>i</sub>), `optab` produces an HDF5 file, `mono_?????.h5` in the directory `$OPTAB/sample/sample/output/`, containing:
-   - Rosseland-mean opacity
-   - Planck-mean opacity
-   - two-temperature Planck-mean opacity
-   - monochromatic absorption and scattering opacities
+Check convergence and element conservation for all 861 rows in
+`output/sample_monitor.dat`. To use the new table, change the `table`
+assignment in [sample.sh](sample.sh) to the absolute path of the new
+`output/sample.dat`. Updated atomic data can change the abundances slightly.
 
-   Use the `opac.py` and `mono.py` scripts within `$OPTAB/sample/python` to visualize the data as follows. To see the available script arguments, execute them without any arguments.
-   ```bash
-   python3 python/opac.py sample ross 150
-   python3 python/opac.py sample pla 150
-   python3 python/opac.py sample pla2 150
-   python3 python/mono.py sample 30
-   python3 python/mono.py sample 300
-   ```
-   <img src="./sample/output/ross.png" width="400"><img src="./sample/output/pla.png" width="400"><img src="./sample/output/pla2.png" width="400"><img src="./sample/output/mono_00030.png" width="400"><img src="./sample/output/mono_00300.png" width="400">
+## Mean opacities
+
+Circles mark the two spectra below. Crosses mark the 16 reference grid
+points where a separate estimate of hydrogen pressure ionization changed
+the gas pressure by at least 1% at fixed density. These markers are fixed
+annotations for this grid. The opacity calculation uses the ideal EOS throughout.
+
+![Rosseland mean](sample/output/ross.png)
+![Planck mean](sample/output/pla.png)
+![Two-temperature Planck mean](sample/output/pla2.png)
+
+## Monochromatic opacities
+
+Both spectra include CHIANTI and APAP. They share the same wavenumber
+range and use different vertical scales. The dashed Planck curve is
+normalized to its peak at each layer temperature.
+
+**Layer 53** · 562.34 K, 10⁻⁵ bar
+
+![Layer 53](sample/output/mono_00053.png)
+
+**Layer 588** · 749,894.21 K, 1 bar
+
+![Layer 588](sample/output/mono_00588.png)

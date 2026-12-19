@@ -133,8 +133,8 @@ python3 CHIANTI_APAP/get_chianti_apap.py
 The script caches the source files in `CHIANTI_APAP/raw/`, checks their digests
 and creates `h5/CHIANTI_APAP.h5`. It stops on a mismatch or an existing output.
 Set `line_chianti_apap = 1` in the `&switches` namelist of `input/fort.5` to
-enable the supplement. The default is 0. The sample script generates this
-namelist. Set the switch there if using that script.
+enable the supplement. The default is 0. The [sample](../sample/README.md) enables it in
+[fort.5](../sample/sample/input/fort.5).
 
 - Partition functions use the bound levels of each selected source. This
   leaves the EOS unchanged. NIST supplies masses and the CHIANTI ionization limits.
