@@ -278,7 +278,7 @@ PROGRAM main
      IF(photoion_topbase == 1) THEN
         call wtime(name='photo(TOPbase):')
         ALLOCATE(out(ks:ke,js:je,NA:NA))
-        CALL photo_topbase(temp1(js:je), grd(:), np1(:,js:je), out(:,js:je,NA), photoion_verner)
+        CALL photo_topbase(temp1(js:je), grd(:), np1(:,js:je), zeta, out(:,js:je,NA), photoion_verner)
         DO j = js, je
            alp(:,j) = alp(:,j) + out(:,j,NA)
         END DO
