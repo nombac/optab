@@ -471,14 +471,16 @@ CONTAINS
   END SUBROUTINE coeff_cia_hitran
 
 
-  SUBROUTINE photo_topbase(temp, grd, np, alp, photoion_verner)
+  SUBROUTINE photo_topbase(temp, grd, np, q_nist, alp, photoion_verner)
 
     USE const_module, ONLY : c2
+    USE ieee_arithmetic, ONLY : ieee_is_finite
     IMPLICIT NONE
     
     REAL(REAL64), INTENT(IN) :: temp(:) ! TEMPERATUER [K]
     REAL(REAL64), INTENT(IN) :: grd(:)  ! WAVENUMBER GRID GRID [cm^-1]
     REAL(REAL64), INTENT(IN) :: np(:,:) ! PARTIAL NUMBER DENSITY [cm^-3]
+    REAL(REAL64), INTENT(IN) :: q_nist(:,:)
     REAL(REAL64), INTENT(OUT) :: alp(:,:) ! ABSORPTION COEFFICIENT [cm^-1]
     INTEGER(INT32), INTENT(IN) :: photoion_verner
 
@@ -492,7 +494,13 @@ CONTAINS
 
     INTEGER(INT32) :: n_min, n, nlevel, error, npo, npo_max, nz, ne
     INTEGER(INT32) :: j, js, je, k, ks, ke
-    REAL(REAL64) :: zeta
+    INTEGER(INT32) :: code
+    REAL(REAL64) :: q(size(temp))
+#ifndef UNUSE_GFGAM
+    INTEGER(HID_T) :: file_gf, grp_gf
+    CHARACTER(5) :: ion
+    LOGICAL :: exists
+#endif
 
     IF(photoion_verner == 0) THEN
 #ifdef CROSS_CHECK
@@ -515,6 +523,11 @@ CONTAINS
 
     CALL h5open_f(error)
     CALL h5Fopen_f('input/h5/TOPbase.h5', H5F_ACC_RDONLY_F, file_spec, error)
+    IF(error /= 0) ERROR STOP 'Cannot open input/h5/TOPbase.h5'
+#ifndef UNUSE_GFGAM
+    CALL h5Fopen_f('input/h5/gfgam.h5', H5F_ACC_RDONLY_F, file_gf, error)
+    IF(error /= 0) ERROR STOP 'Cannot open input/h5/gfgam.h5 for TOPbase'
+#endif
     CALL h5Eset_auto_f(0, error)
 
     DO nz = 1, 26
@@ -557,18 +570,51 @@ CONTAINS
              END DO
              DEALLOCATE(wnum, cross)
           END DO
-          DO j = js, je
-             zeta = 0d0
-             DO n = 1, nlevel
-                zeta = zeta + gtot(n) * EXP(-c2 * ene(n) / temp(j))
-             END DO
-             alp(:,j) = alp(:,j) + (1d0 - EXP(-c2 * grd(:) / temp(j))) * np(nz*100+(nz-ne),j) / zeta * crs(:,j)
-          END DO
           CALL h5Gclose_f(grp_spec, error)
           DEALLOCATE(ene, gtot)
+
+          ! Keep TOPbase cross sections and Boltzmann factors, but normalize
+          ! the ion population as in prep_FastChem: gfgam when present, otherwise NIST.
+          code = nz*100 + (nz-ne)
+          q = q_nist(:,code)
+#ifndef UNUSE_GFGAM
+          WRITE(ion,'(I3.3,I2.2)') nz, nz-ne
+          CALL h5Lexists_f(file_gf, ion, exists, error)
+          IF(error /= 0) ERROR STOP 'Cannot query gfgam.h5 for TOPbase'
+          IF(exists) THEN
+             CALL h5Gopen_f(file_gf, ion, grp_gf, error)
+             IF(error /= 0) ERROR STOP 'Cannot open gfgam ion '//ion
+             dims = [1]
+             CALL h5LTread_dataset_f(grp_gf, 'nstates', H5T_STD_I32LE, nlevel, dims, error)
+             IF(error /= 0 .OR. nlevel <= 0) ERROR STOP 'Invalid gfgam level count for '//ion
+             ALLOCATE(ene(nlevel), gtot(nlevel))
+             dims = [nlevel]
+             CALL h5LTread_dataset_f(grp_gf, 'ene', H5T_IEEE_F64LE, ene, dims, error)
+             IF(error /= 0) ERROR STOP 'Cannot read gfgam energies for '//ion
+             IF(.NOT.ALL(ieee_is_finite(ene)) .OR. ANY(ene < 0d0)) ERROR STOP 'Invalid gfgam energies for '//ion
+             CALL h5LTread_dataset_f(grp_gf, 'gtot', H5T_STD_I32LE, gtot, dims, error)
+             IF(error /= 0) ERROR STOP 'Cannot read gfgam weights for '//ion
+             IF(ANY(gtot <= 0)) ERROR STOP 'Invalid gfgam weights for '//ion
+             DO j = js, je
+                q(j) = SUM(gtot * EXP(-c2 * ene / temp(j)))
+             END DO
+             DEALLOCATE(ene, gtot)
+             CALL h5Gclose_f(grp_gf, error)
+          END IF
+#endif
+          IF(.NOT.ALL(ieee_is_finite(q)) .OR. ANY(q <= 0d0)) THEN
+             WRITE(error_unit,*) 'Invalid TOPbase normalization for Z, charge:', nz, nz-ne
+             ERROR STOP
+          END IF
+          DO j = js, je
+             alp(:,j) = alp(:,j) + (1d0 - EXP(-c2 * grd(:) / temp(j))) * np(code,j) / q(j) * crs(:,j)
+          END DO
        END DO
     END DO
     
+#ifndef UNUSE_GFGAM
+    CALL h5Fclose_f(file_gf, error)
+#endif
     CALL h5Fclose_f(file_spec, error)
     
     DEALLOCATE(crs, crs0)

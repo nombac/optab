@@ -58,6 +58,7 @@ PROGRAM main
        line_molecules = 0, &
        line_kurucz_phoenix = 0, &
        line_kurucz_gfall = 0, &
+       line_chianti_apap = 0, &
        line_kurucz_gfpred = 0, & 
        rayleigh_scattering_h2 = 0, &
        rayleigh_scattering_he = 0, &
@@ -76,6 +77,7 @@ PROGRAM main
        line_molecules, &
        line_kurucz_phoenix, &
        line_kurucz_gfall, &
+       line_chianti_apap, &
        line_kurucz_gfpred, & 
        rayleigh_scattering_h2, &
        rayleigh_scattering_he, &
@@ -276,7 +278,7 @@ PROGRAM main
      IF(photoion_topbase == 1) THEN
         call wtime(name='photo(TOPbase):')
         ALLOCATE(out(ks:ke,js:je,NA:NA))
-        CALL photo_topbase(temp1(js:je), grd(:), np1(:,js:je), out(:,js:je,NA), photoion_verner)
+        CALL photo_topbase(temp1(js:je), grd(:), np1(:,js:je), zeta, out(:,js:je,NA), photoion_verner)
         DO j = js, je
            alp(:,j) = alp(:,j) + out(:,j,NA)
         END DO
@@ -393,6 +395,16 @@ PROGRAM main
         call wtime(nlines=nlines)
      END IF
      
+     IF(line_chianti_apap == 1) THEN
+        call wtime(name='CHIANTI/APAP:',nlines=nlines)
+        ALLOCATE(out(ks:ke,js:je,NA:NA))
+        CALL line_kurucz('CHIANTI_APAP', temp1(js:je), np1(:,js:je), grd(:), dgrd(:), out(:,js:je,NA), &
+             alp(:,js:je)+sca(:,js:je), pmean(js:je), temp2, pmean2(js:je), nlines(js:je,:))
+        line(:,js:je) = line(:,js:je) + out(:,js:je,NA)
+        DEALLOCATE(out)
+        call wtime(nlines=nlines)
+     END IF
+
      IF(line_kurucz_gfall == 1) THEN
         call wtime(name='Kurucz gfall:',nlines=nlines)
         ALLOCATE(out(ks:ke,js:je,NA:NA))

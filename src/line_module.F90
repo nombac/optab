@@ -8,6 +8,7 @@ MODULE line_module
   USE mpi_module, ONLY : myrk
   
   PRIVATE
+  INTEGER, PARAMETER :: supplementary_lines = 2918633
   PUBLIC :: line_molec, line_kurucz, line_kurucz_p
 
 CONTAINS
@@ -521,7 +522,71 @@ CONTAINS
   END SUBROUTINE line_molec
   
 
+
+  SUBROUTINE check_vector(file, path, length)
+    IMPLICIT NONE
+    INTEGER(HID_T), INTENT(IN) :: file
+    CHARACTER(*), INTENT(IN) :: path
+    INTEGER, INTENT(IN) :: length
+    INTEGER :: rank, type_id, error
+    INTEGER(HSIZE_T) :: dims(1)
+    INTEGER(SIZE_T) :: bytes
+
+    CALL h5ltget_dataset_ndims_f(file, path, rank, error)
+    IF(error /= 0 .OR. rank /= 1) ERROR STOP 'CHIANTI_APAP: missing or invalid '//path
+    CALL h5ltget_dataset_info_f(file, path, dims, type_id, bytes, error)
+    IF(error /= 0 .OR. dims(1) /= length) ERROR STOP 'CHIANTI_APAP: wrong length for '//path
+  END SUBROUTINE check_vector
+
+  SUBROUTINE read_ion_levels(file, temp, mass, q)
+    USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
+    IMPLICIT NONE
+    INTEGER(HID_T), INTENT(IN) :: file
+    REAL(REAL64), INTENT(IN) :: temp(:)
+    REAL(REAL64), INTENT(OUT) :: mass(:), q(:,:)
+    INTEGER :: codes(152), i, j, id, error, n(1)
+    INTEGER, ALLOCATABLE :: g(:)
+    REAL(REAL64), ALLOCATABLE :: e(:)
+    CHARACTER(10) :: path
+
+    mass = 0d0
+    CALL check_vector(file, 'prop/codes', SIZE(codes))
+    CALL check_vector(file, 'trans/nlines', 1)
+    CALL check_vector(file, 'trans/chunk0', 1)
+    CALL check_vector(file, 'trans/code', supplementary_lines)
+    CALL check_vector(file, 'trans/wnum', supplementary_lines)
+    CALL check_vector(file, 'trans/lowe', supplementary_lines)
+    CALL check_vector(file, 'trans/gfva', supplementary_lines)
+    CALL check_vector(file, 'trans/gm_0', supplementary_lines)
+    CALL h5ltread_dataset_int_f(file, 'prop/codes', codes, [size(codes,kind=hsize_t)], error)
+    IF(error /= 0) ERROR STOP 'CHIANTI_APAP: cannot read ion codes'
+    DO i = 1, SIZE(codes)
+       id = codes(i)
+       IF(id < 1 .OR. id > SIZE(mass)) ERROR STOP 'CHIANTI_APAP: invalid ion code'
+       IF(mass(id) /= 0d0) ERROR STOP 'CHIANTI_APAP: duplicate ion code'
+       WRITE(path,'("prop/",I5.5)') id
+       CALL check_vector(file, path//'/mass', 1)
+       CALL h5ltread_dataset_double_f(file, path//'/mass', mass(id:id), [1_hsize_t], error)
+       IF(error /= 0 .OR. .NOT.ieee_is_finite(mass(id)) .OR. mass(id) <= 0) ERROR STOP 'CHIANTI_APAP: invalid mass'
+       CALL check_vector(file, path//'/nstates', 1)
+       CALL h5ltread_dataset_int_f(file, path//'/nstates', n, [1_hsize_t], error)
+       IF(error /= 0 .OR. n(1) < 1) ERROR STOP 'CHIANTI_APAP: invalid level count'
+       ALLOCATE(e(n(1)), g(n(1)))
+       CALL check_vector(file, path//'/ene', n(1))
+       CALL h5ltread_dataset_double_f(file, path//'/ene', e, INT(n,hsize_t), error)
+       IF(error /= 0 .OR. .NOT.ALL(ieee_is_finite(e)) .OR. MINVAL(e) /= 0d0) ERROR STOP 'CHIANTI_APAP: invalid energy'
+       CALL check_vector(file, path//'/gtot', n(1))
+       CALL h5ltread_dataset_int_f(file, path//'/gtot', g, INT(n,hsize_t), error)
+       IF(error /= 0 .OR. ANY(g <= 0)) ERROR STOP 'CHIANTI_APAP: invalid statistical weight'
+       DO j = 1, SIZE(temp)
+          CALL compute_q(temp(j), e, g, q(id,j))
+       END DO
+       DEALLOCATE(e,g)
+    END DO
+  END SUBROUTINE read_ion_levels
+
   SUBROUTINE line_kurucz(source, temp0, np, grd, dgrd, alp, cnt, pmean, temp2, pmean2, slines)
+    USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
     USE code_module, ONLY : ELECTRON, HI, HeI, H2
     USE const_module, ONLY : c2, k_bol, clight, e2, m_ele, pi, ene_hyd, a_0, hbar, alpha, m_hyd, amu, h, cm_to_ang
     USE h5lx_module, ONLY : h5LXread_hyperslab_dataset_F64, h5LXread_hyperslab_dataset_F32, h5LXread_hyperslab_dataset_I32, &
@@ -584,6 +649,7 @@ CONTAINS
          delta_crit, delta_voigt, delta
     ! others
     INTEGER(INT32) :: error, j, js, je, prog, z, k
+    LOGICAL :: supplementary
     REAL(REAL64) :: r2u, r2l
     REAL(REAL64), ALLOCATABLE :: dummy(:)
 #ifndef UNUSE_GFGAM
@@ -600,6 +666,7 @@ CONTAINS
     NAMELIST /cutoffs/ icutoff, cutoff0_voigt, cutoff0_gauss, strength_cutoff0, wnum_crit, &
          delta_crit, delta_voigt
     
+    supplementary = source == "CHIANTI_APAP"
     ALLOCATE(mass((na_uran+1)*100))
     ALLOCATE(wn_ion((na_uran+1)*100))
 #ifdef DEBUG
@@ -631,6 +698,7 @@ CONTAINS
     !-----------------------------------------------------------------------------
     ! 同位体置換体の質量・存在比・分配関数
     ALLOCATE(q((na_uran+1)*100,UBOUND(temp0,1)))
+    IF(.NOT.supplementary) THEN
     fname = 'input/h5/NIST.h5'
     CALL h5Fopen_f(TRIM(fname), H5F_ACC_RDONLY_F, file_spec, error)
     IF(error /= 0) THEN
@@ -695,6 +763,7 @@ CONTAINS
 #endif    
     !-----------------------------------------------------------------------------
 
+    END IF
     ! HDF5ファイルを開く
     fname = 'input/h5/'//TRIM(source)//'.h5'
 #ifndef MPIO    
@@ -704,10 +773,16 @@ CONTAINS
          MPI_COMM_WORLD, MPI_INFO_NULL)
 #endif    
     IF(error /= 0) THEN
+       IF(supplementary) ERROR STOP 'Cannot open input/h5/CHIANTI_APAP.h5'
        PRINT *, '*** '//TRIM(fname)//' DOES NOT EXISTS ***'
        CALL MPI_FINALIZE(ERROR); STOP
     END IF
     !-----------------------------------------------------------------------------
+    IF(supplementary) THEN
+       CALL read_ion_levels(file_spec, temp0, mass, q)
+       nlines = 0
+       chunk0 = 0
+    END IF
     CALL h5Gopen_f(file_spec, 'trans', grp_trans, error)
     dims = [1]
     CALL h5LTread_dataset_f(grp_trans, 'nlines', H5T_STD_I64LE, nlines, dims, error)
@@ -717,13 +792,19 @@ CONTAINS
     CALL h5Dopen_f(grp_trans, 'gfva', data_gfva, error)
     CALL h5Dopen_f(grp_trans, 'code', data_code, error)
     CALL h5Dopen_f(grp_trans, 'gm_0', data_gm_0, error)
-    CALL h5Dopen_f(grp_trans, 'gm_1', data_gm_1, error)
-    CALL h5Dopen_f(grp_trans, 'gm_2', data_gm_2, error)
+    IF(.NOT.supplementary) THEN
+       CALL h5Dopen_f(grp_trans, 'gm_1', data_gm_1, error)
+       CALL h5Dopen_f(grp_trans, 'gm_2', data_gm_2, error)
+    END IF
 
 !    if(myrk == 0) print *, 'nlines = ', nlines
 
     !-----------------------------------------------------------------------------
 
+    IF(supplementary) THEN
+       IF(nlines /= supplementary_lines .OR. chunk0 <= 0) ERROR STOP 'CHIANTI_APAP: invalid line count or chunk size'
+       IF(MIN(data_wnum,data_lowe,data_gfva,data_code,data_gm_0) < 0) ERROR STOP 'CHIANTI_APAP: missing line data'
+    END IF
     block_size = [MIN(chunk0, nlines)]
     nc_max = INT(nlines / block_size(1))
     n_rest = nlines - nc_max * block_size(1)
@@ -756,8 +837,15 @@ CONTAINS
        CALL h5LXread_hyperslab_dataset_F32(data_gfva, gfva, 1, block_size, offset, block_size)
        CALL h5LXread_hyperslab_dataset_I32(data_code, code, 1, block_size, offset, block_size)
        CALL h5LXread_hyperslab_dataset_F32(data_gm_0, gm_0, 1, block_size, offset, block_size)
-       CALL h5LXread_hyperslab_dataset_F32(data_gm_1, gm_1, 1, block_size, offset, block_size)
-       CALL h5LXread_hyperslab_dataset_F32(data_gm_2, gm_2, 1, block_size, offset, block_size)
+       IF(.NOT.supplementary) THEN
+          CALL h5LXread_hyperslab_dataset_F32(data_gm_1, gm_1, 1, block_size, offset, block_size)
+          CALL h5LXread_hyperslab_dataset_F32(data_gm_2, gm_2, 1, block_size, offset, block_size)
+       ELSE
+          IF(ANY(code < 1 .OR. code > SIZE(mass))) ERROR STOP 'CHIANTI_APAP: invalid line code'
+          IF(ANY(mass(code) <= 0)) ERROR STOP 'CHIANTI_APAP: missing ion levels'
+          IF(.NOT.ALL(ieee_is_finite(wnum+lowe+gfva+gm_0)) .OR. &
+               ANY(wnum <= 0 .OR. lowe < 0 .OR. gfva <= 0 .OR. gm_0 <= 0)) ERROR STOP 'CHIANTI_APAP: invalid line'
+       END IF
        offset = offset + block_size * mprc
 #ifdef LINE_STATISTICS
        DO j = js, je
@@ -973,6 +1061,8 @@ CONTAINS
                 END IF
                 gamma =gn / (4d0 * pi * clight)
 #ifndef CROSS_CHECK
+                ! Supplementary ions use radiative damping only.
+                IF(.NOT.supplementary) THEN
                 ! radiator radius (divided by a_0) squared 
                 z = (code(l) - (code(l) / 100) * 100) + 1
                 r2u = rsqd(z, wn_ion(code(l)), lowe(l)+wnum(l))
@@ -1010,6 +1100,7 @@ CONTAINS
 #endif                
                 ! total Lorentz width [cm^-1]
                 gamma = gamma + (g4 + g6) / (4d0 * pi * clight)
+                END IF
 #endif                
 #ifdef LINE_STATISTICS
                 slines(j,3) = slines(j,3) + 1
@@ -1087,8 +1178,10 @@ CONTAINS
     CALL h5Dclose_f(data_gfva, error)
     CALL h5Dclose_f(data_code, error)
     CALL h5Dclose_f(data_gm_0, error)
-    CALL h5Dclose_f(data_gm_1, error)
-    CALL h5Dclose_f(data_gm_2, error)
+    IF(.NOT.supplementary) THEN
+       CALL h5Dclose_f(data_gm_1, error)
+       CALL h5Dclose_f(data_gm_2, error)
+    END IF
     
     CALL h5Gclose_f(grp_trans, error)
     CALL h5Fclose_f(file_spec, error)
