@@ -260,7 +260,10 @@ PROGRAM prep_FastChem
         WRITE(cna,'(I3.3)') na
         WRITE(cni,'(I2.2)') ni+1
         IF(ni   .EQ. -1) THEN ! ANION
-           CALL atomic_pf(q_i, na+1, 0, tmp)
+           ! H- has only one bound state (1s^2, singlet S).
+           q_i(:) = 1d0
+           u = 1.5d0
+           cv = 1.5d0
            eneion = aff(na)
            csign = '-'
            cnib = '1'
