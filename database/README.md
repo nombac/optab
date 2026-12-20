@@ -1,19 +1,48 @@
-# **`Optab` opacity database**
+# Data for Optab
 
-This directory houses the opacity databases utilized by Optab.
+[FastChem inputs](#fastchem-inputs) are needed when computing a new equilibrium
+table. For an opacity run, prepare the databases required by the selected
+absorption and scattering processes, even if you supply your own EOS.
 
 > ### Notes
 > - Retain the current directory structure, as Optab relies on relative path references.
 > - We recommend starting with the HITRAN/HITEMP database for molecular line lists, as the Exomol database's extensive size may be overwhelming for initial exploration.
 > - Please be aware that the scripts provided for downloading the databases may become obsolete if there are changes in the database formats. If you encounter such issues, kindly inform the author (shirose@jamstec.go.jp).
 ---
-### [`H2plus/`](H2plus/README.md)
-Generate the H₂⁺ level table for FastChem from the public Zenodo potential.
-Run once with Python 3, NumPy and SciPy from the database directory.
+## FastChem inputs
+
+The bundled FastChem 4.0.4 uses Optab's tabulated equilibrium constants.
+Keep the [molecular fits](../eos/FastChem/input/logK_ext.dat) and abundance
+files shipped with Optab. Regenerate the configuration and tables with
+the [current preprocessor](../eos/FastChem.md#prepare-and-run) in a fresh
+directory. The solver upgrade alone does not require new opacity databases.
+
+Start in the Optab root with Python 3, requests, tqdm, NumPy and SciPy.
+Use a fresh database directory when rebuilding. The downloaders may rewrite
+intermediate files, and the converters refuse to replace existing HDF5 files.
 
 ```bash
+cd database
+mkdir -p h5
+make -C src convert_nist_h5 convert_gfgam_h5
+(cd NIST && python3 get_nist_parallel.py)
+(cd Kurucz && python3 get_kurucz_gfgam.py)
 python3 H2plus/get_h2plus.py
 ```
+
+| File relative to `database/` | Use in `prep_FastChem` |
+| --- | --- |
+| `h5/NIST.h5` | Ionization energies and atomic levels |
+| `h5/gfgam.h5` | Kurucz levels for partition functions where available |
+| [`H2plus/h2plus.dat`](H2plus/README.md) | 423 bound H₂⁺ levels derived from a public potential curve |
+
+Check the conversion logs and all three outputs before [preparing the equilibrium
+constants](../eos/FastChem.md#prepare-and-run). H₂ levels are computed internally.
+Reuse current files across runs. If upgrading from older converters, regenerate
+the affected data and equilibrium tables. Updating the source alone leaves
+existing data unchanged.
+
+## Database directories
 
 ### `h5/`
 - This directory serves as the repository for HDF5-formatted files created for `optab`.
@@ -56,6 +85,8 @@ The script runs `convert_topbase_h5` automatically. Each run prints the path of 
 To use the new database, copy the generated `TOPbase.h5` to `database/h5/` after saving any existing copy separately. The script leaves the installed database unchanged.
 
 ### `NIST/`
+If you already generated `NIST.h5` in [FastChem inputs](#fastchem-inputs), skip this step.
+
 - This directory functions as a workspace for the NIST databases on [Atomic Weights and Isotopic Compositions with Relative Atomic Masses](https://www.nist.gov/pml/atomic-weights-and-isotopic-compositions-relative-atomic-masses) and [Atomic Spectra Database Levels](https://physics.nist.gov/PhysRefData/ASD/levels_form.html).
    ```bash
    cd NIST/
@@ -114,10 +145,10 @@ To use the new database, copy the generated `TOPbase.h5` to `database/h5/` after
    ```bash
    bash get_kurucz_lines.sh
    ```
-2. Execute `get_kurucz_gfgam.sh` to get the level data files `gf????.gam` for all species available (ignore `Not Found` errors) and convert them to an HDF5 file for `Optab`:
-   ```bash
-   python3 get_kurucz_gfgam.py
-   ```
+2. For Kurucz energy levels, follow [FastChem inputs](#fastchem-inputs).
+   The script `get_kurucz_gfgam.py` downloads available `gf????.gam` files
+   and runs `convert_gfgam_h5`. The converter warns and excludes Nb I
+   if its first table contains two zero-energy levels.
 
 ### `CHIANTI_APAP/` (optional)
 
@@ -142,7 +173,7 @@ The script caches the source files in `CHIANTI_APAP/raw/`, checks their digests
 and creates `h5/CHIANTI_APAP.h5`. It stops on a mismatch or an existing output.
 Set `line_chianti_apap = 1` in the `&switches` namelist of `input/fort.5` to
 enable the supplement. The default is 0. The [sample](../sample/README.md) enables it in
-[fort.5](../sample/sample/input/fort.5).
+[fort.5](../sample/input/fort.5).
 
 - Partition functions use the bound levels of each selected source. This
   leaves the EOS unchanged. NIST supplies masses and the CHIANTI ionization limits.

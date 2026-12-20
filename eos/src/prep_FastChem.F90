@@ -89,6 +89,9 @@ PROGRAM prep_FastChem
   WRITE(1,*) '#Atmospheric profile input file'
   WRITE(1,*) 'input/'//TRIM(fname_tpgrid)
   WRITE(1,*) ''
+  WRITE(1,*) '#Chemistry calculation type (gas phase)'
+  WRITE(1,*) 'g'
+  WRITE(1,*) ''
   WRITE(1,*) '#Chemistry output file'
   WRITE(1,*) 'output/'//TRIM(fname_output)
   WRITE(1,*) ''
@@ -108,6 +111,9 @@ PROGRAM prep_FastChem
   WRITE(1,*) 'input/'//TRIM(fname_species)
   WRITE(1,*) ''
   WRITE(1,*) '#Accuracy of chemistry iteration'
+  WRITE(1,*) '1.0e-4'
+  WRITE(1,*) ''
+  WRITE(1,*) '#Accuracy of element conservation'
   WRITE(1,*) '1.0e-4'
   WRITE(1,*) ''
   WRITE(1,*) '#Max number of chemistry iterations'
