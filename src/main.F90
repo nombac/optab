@@ -51,7 +51,7 @@ PROGRAM main
   INTEGER(INT32) :: j, jmax, iostat, code, z, ne, n_species, js, je, error, ns
   INTEGER(INT32) :: ks, ke
   CHARACTER(LEN=64), ALLOCATABLE :: source(:)
-  INTEGER(INT32) :: jj, iblock, count
+  INTEGER(INT32) :: jj, iblock, count, first, width, shift
   CHARACTER(LEN=4) :: id
   REAL(REAL64), ALLOCATABLE :: temp1(:), p_e1(:), np1(:,:), rho1(:)
   INTEGER(INT32) :: &
@@ -141,17 +141,21 @@ PROGRAM main
   p_e(:) = 1d0
 #endif
 
-  ! CYCLIC PARALLEL
-  count = 0
-  DO j = 1 + myrk_j, jmax, jprc
-     count = count + 1
-  END DO
+  ! Rotate the layer assignment between rounds to spread expensive pressure
+  ! ranges across ranks. Each rank still takes one layer per full round.
+  count = jmax / jprc
+  IF(myrk_j < MOD(jmax, jprc)) count = count + 1
   ALLOCATE(temp1(count), p_e1(count), np1(UBOUND(np,1),count), rho1(count), map(count))
 
   count = 0
   WRITE(id,'(I4)') unit
   OPEN(unit+3000,FILE='output/parallel_'//id//'.data',STATUS='UNKNOWN')
-  DO j = 1 + myrk_j, jmax, jprc
+  shift = 0
+  DO first = 1, jmax, jprc
+     width = MIN(jprc, jmax - first + 1)
+     IF(myrk_j >= width) EXIT
+     j = first + MODULO(myrk_j - shift, width)
+     shift = MOD(shift + MAX(1, jprc / 3), jprc)
      count = count + 1
      temp1(count) = temp(j)
      p_e1(count) = p_e(j)
