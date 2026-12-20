@@ -1,4 +1,11 @@
 # **`Optab`**
+
+> **Experimental Branch**
+>
+> This branch includes the integrated FastChem solver and new calculations
+> of gas thermodynamic properties. The implementation and numerical results
+> may change. For the stable version, use the [main branch](https://github.com/nombac/optab/tree/main).
+
 ### **Ideal-gas thermodynamics and opacity tables**
 
 Optab calculates mean and monochromatic gas opacities from equilibrium abundances.
