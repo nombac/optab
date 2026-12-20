@@ -1,4 +1,4 @@
-"""Reproduce the five figures for the 41 x 21 sample."""
+"""Reproduce the eight figures for the 41 x 21 sample."""
 
 from pathlib import Path
 
@@ -41,11 +41,6 @@ def means():
 
 
 a = means()
-# One-based layers from the separate ideal-EOS pressure diagnostic on this grid.
-mask = np.isin(
-    np.arange(1, 862),
-    [291, 292, 293, 294, 312, 313, 314, 315, 334, 335, 336, 356, 357, 377, 378, 399],
-)
 ink = "#162e44"
 plt.rcParams.update(
     {
@@ -64,7 +59,6 @@ x, y = np.log10(a[:, :2]).T
 z = np.log10(a[:, 2:5])
 
 
-
 def header(title, sub):
     fig = plt.figure(figsize=(10, 7.6))
     fig.text(0.106, 0.917, title, fontsize=21, weight="bold")
@@ -78,6 +72,71 @@ def save(f, name):
     plt.close(f)
 
 
+def heatmap(fig, values, cmap, norm, ticks, label, extend="neither"):
+    ax = fig.add_axes([0.108, 0.166, 0.725, 0.653])
+    im = ax.imshow(
+        values.reshape(41, 21).T,
+        origin="lower",
+        extent=[2.4375, 7.5625, -10.25, 0.25],
+        aspect="auto",
+        interpolation="nearest",
+        cmap=cmap,
+        norm=norm,
+    )
+    ax.set(
+        xlabel=r"$\log_{10}(T\,/\,\mathrm{K})$",
+        ylabel=r"$\log_{10}(P_{\rm gas}\,/\,\mathrm{bar})$",
+        yticks=np.arange(-10, 1),
+        xticks=np.arange(2.5, 7.51, 0.5),
+    )
+    fig.text(
+        0.108,
+        0.034,
+        "H I cutoff: 0.1 eV    •    Estimated pressure change from level dissolution below 1% at all 861 points.",
+        fontsize=11.5,
+    )
+    cb = fig.colorbar(
+        im,
+        cax=fig.add_axes([0.858, 0.166, 0.024, 0.653]),
+        extend=extend,
+        ticks=ticks,
+    )
+    cb.set_label(label)
+    return ax
+
+
+with h5py.File(run / "input/eos.h5") as eos:
+    eint, cv, gamma1 = [eos[key][:] for key in ("eint", "cv", "gamma1")]
+for key, values in (("eint", eint), ("cv", cv), ("gamma1", gamma1)):
+    if values.shape != (861,) or not np.isfinite(values).all():
+        raise ValueError(f"Invalid {key} dataset")
+    if key != "eint" and np.any(values <= 0):
+        raise ValueError(f"Nonpositive {key} at layer {np.flatnonzero(values <= 0)[0] + 1}")
+
+fig = header("Specific internal energy", "41 × 21 grid    •    Ideal gas    •    Symmetric log scale, linear within ±10¹⁰ erg/g")
+heatmap(
+    fig, eint, "RdBu_r", mpl.colors.SymLogNorm(linthresh=1e10, vmin=-1e16, vmax=1e16),
+    [-1e16, -1e14, -1e12, -1e10, 0, 1e10, 1e12, 1e14, 1e16],
+    r"$e\;[\mathrm{erg}\,\mathrm{g}^{-1}]$",
+)
+save(fig, "eint")
+
+fig = header("Specific heat at constant volume", "41 × 21 grid    •    Ideal gas    •    Chemical equilibrium")
+heatmap(
+    fig, np.log10(cv), "jet", mpl.colors.Normalize(7.9, 10),
+    [7.9, 8.2, 8.5, 8.8, 9.1, 9.4, 9.7, 10],
+    r"$\log_{10}[c_V\, /\, (\mathrm{erg}\,\mathrm{g}^{-1}\,\mathrm{K}^{-1})]$",
+)
+save(fig, "cv")
+
+fig = header("First adiabatic exponent", "41 × 21 grid    •    Ideal gas    •    Chemical equilibrium")
+heatmap(
+    fig, gamma1, "jet", mpl.colors.Normalize(1, 1.67),
+    [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.67],
+    r"$\Gamma_1 = (\partial \ln P / \partial \ln \rho)_s$",
+)
+save(fig, "gamma1")
+
 for i, (name, title) in enumerate(
     [
         ("ross", "Rosseland mean opacity"),
@@ -90,47 +149,13 @@ for i, (name, title) in enumerate(
         "41 × 21 grid    •    CHIANTI + APAP (152 ions)"
         + ("    •    Radiation temperature 6,000 K" if i == 2 else ""),
     )
-    ax = fig.add_axes([0.108, 0.166, 0.725, 0.653])
-    im = ax.imshow(
-        z[:, i].reshape(41, 21).T,
-        origin="lower",
-        extent=[2.4375, 7.5625, -10.25, 0.25],
-        aspect="auto",
-        interpolation="nearest",
-        cmap="jet",
-        vmin=-6,
-        vmax=7,
-    )
-    ax.set(
-        xlabel=r"$\log_{10}(T\,/\,\mathrm{K})$",
-        ylabel=r"$\log_{10}(P_{\rm gas}\,/\,\mathrm{bar})$",
-        yticks=np.arange(-10, 1),
-        xticks=np.arange(2.5, 7.51, 0.5),
-    )
-    ax.scatter(
-        x[mask],
-        y[mask],
-        marker="x",
-        c="white",
-        s=28,
-        lw=1.45,
-        path_effects=[pe.withStroke(linewidth=3.3, foreground="#122033")],
-    )
-    fig.text(
-        0.108,
-        0.034,
-        "×   Ideal EOS caution    •    H ionization changes the estimated pressure by ≥ 1% (16 points).",
-        fontsize=11.5,
-    )
-    cb = fig.colorbar(
-        im,
-        cax=fig.add_axes([0.858, 0.166, 0.024, 0.653]),
+    ax = heatmap(
+        fig, z[:, i], "jet", mpl.colors.Normalize(-6, 7),
+        [-6, -4, -2, 0, 2, 4, 6, 7],
+        r"$\log_{10}[\kappa\,/\,(\mathrm{cm}^2\,\mathrm{g}^{-1})]$",
         extend="both" if z.max() > 7 else "min",
-        ticks=[-6, -4, -2, 0, 2, 4, 6, 7],
     )
-    cb.set_label(r"$\log_{10}[\kappa\,/\,(\mathrm{cm}^2\,\mathrm{g}^{-1})]$")
     for j, (tx, ty) in [(52, (3.18, -4.15)), (587, (6.31, -0.95))]:
-        assert not mask[j]
         ax.scatter(
             x[j],
             y[j],

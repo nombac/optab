@@ -1,9 +1,10 @@
-# Preparing chemical abundance tables for `optab`
+# Equilibrium abundances and gas thermodynamics
 
-See [FastChem in Optab](FastChem.md) for the bundled solver and input preparation.
-
-## Overview
-A chemical abundance table consists of sets of *P* (pressure), *T* (temperature), and *N<sub>i</sub>* (number density of species *i*) like below, which should be converted to a specific HDF5 format to be read by `optab`.
+Optab uses pressure, temperature and species number densities at each grid
+point. Supply a table in the format below or [run the bundled FastChem 4.0.4 solver](FastChem.md).
+The [sample](../sample/README.md#convert-to-hdf5) shows how to convert a
+FastChem run or the archived 1.4.6 example. The standard sample writes
+all three thermodynamic quantities to `sample/run/input/eos.h5`.
 
    | P [bar] | T[K] | N<sub>H</sub> [cm<sup>-3</sup>] | N<sub>e</sub> [cm<sup>-3</sup>] | ...  |
    | ---------------- | ---------------- | ---------------- | ---------------- | ---- |
@@ -22,7 +23,12 @@ The HDF5 file of the chemical equilibrium abundances should have the following s
   * `rho` (no. of dim = 1, dim. size = `n_layer`, data type = 64-bit floating-point): mass density (optional)
   * `ndens` (no. of dim = 2, dim. size = `n_layer` x `n_species`, data type = 64-bit floating-point): number density of species
 
-The above file can be created by the following piece of Fortran90 code with HDF5 library (see for example, [convert_FastChem.F90](https://github.com/nombac/optab/blob/main/eos/src/convert_FastChem.F90). Here, `jmax` is the number of layers and `NUMBER_SPECIES_ARRAY = 11000` is the dimension of the species array.
+The [FastChem converter](src/convert_FastChem.F90) also writes `species`,
+the names associated with the `ndens` columns. The optional
+[thermodynamic datasets](#fastchem-thermodynamics) use the same grid.
+
+The following Fortran example uses `jmax` layers and 11,000 species slots.
+
 ```
   dim1 = [1]
   CALL h5LTmake_dataset_f(file_id, 'n_layer', 1, dim1, H5T_STD_I32LE, jmax, error)
@@ -156,26 +162,22 @@ The allocation of indices for species within the number density array, ndens, is
 
 ## FastChem thermodynamics
 
-Build with HDF5 and LAPACK (Accelerate on macOS). The two-argument
-converter still writes an abundance table with the FastChem density.
-For gas thermodynamics, pass two more paths as shown below. Use a fresh
-output directory. Existing HDF5 files are protected against replacement.
+Build `convert_FastChem` with HDF5 and LAPACK (Accelerate on macOS).
+Run it from `eos/FastChem`, where it reads `list_id_FastChem.txt`.
+Use `HCN` for HITRAN or `HCN+HNC` to combine both isomers for ExoMol.
+The converter writes an HDF5 file in the current directory using the input
+basename and refuses to replace an existing file.
 
-```bash
-make -C "$OPTAB/eos/src" convert_FastChem
-mkdir eos-sample
-cd eos-sample
-cp "$OPTAB/eos/FastChem/list_id_FastChem.txt" .
-"$OPTAB/eos/src/convert_FastChem" "$FASTCHEM/output/sample.dat" HCN \
-  "$FASTCHEM/input/thermo_sample.dat" \
-  "$FASTCHEM/fastchem_src/chem_input/chemical_elements.dat"
-```
+| [Conversion mode](../sample/README.md#convert-to-hdf5) | Density `rho` | Additional output |
+| --- | --- | --- |
+| Two arguments | Derived from FastChem mean molecular weight and gas number density | None |
+| Four arguments | Calculated from conserved elemental masses | `eint`, `cv`, `gamma1` |
 
-This creates `sample.h5`. Use the thermal table from the same
-[preparation run](FastChem.md) and the
-element masses from that FastChem build. Only ND output at the tabulated
-temperatures is supported. Each additional dataset is a vector of `n_layer`
-double precision values.
+For the four-argument mode, supply `thermo_<label>.dat` from the same
+[preparation run](FastChem.md#prepare-and-run) and `chemical_elements.dat`
+from the FastChem build used for the run. Use number densities (`ND`) at
+the tabulated temperatures. Each added dataset contains one double-precision
+value per layer.
 
 | Dataset | Quantity | Unit |
 | --- | --- | --- |
@@ -186,7 +188,12 @@ double precision values.
 In this mode `rho` is the mass density of conserved elements in g/cm³.
 Free electrons contribute pressure and energy. Their mass is already
 included in the neutral atomic masses. The abundance columns remain
-unchanged. All FastChem species participate before the opacity ID mapping.
+unchanged. FastChem 4 uses a Boltzmann constant of 1.380649 × 10⁻¹⁶ erg/K
+for the gas number density. At fixed temperature, pressure and composition
+this increases densities by about 1.014 parts per million relative to
+FastChem 2.2. The thermal conversion retains the previous value of
+1.3806504 × 10⁻¹⁶ erg/K for this comparison.
+All FastChem species participate before the opacity ID mapping.
 
 The calculation assumes chemical equilibrium in an ideal gas and excludes
 radiation and pressure ionization. It differentiates element and charge

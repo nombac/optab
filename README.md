@@ -1,11 +1,19 @@
 # **`Optab`**
-### **Public Fortran90 code package for generating ideal-gas opacity tables**
+### **Ideal-gas thermodynamics and opacity tables**
 
-To execute radiation hydrodynamics simulations, the equation of state and opacity are both critical components. Ideally, these elements should originate from the same set of chemical equilibrium abundances, yet this alignment is not always practiced. `Optab` is designed to calculate opacity based on the chemical equilibrium abundances provided by the user. It outputs both mean and monochromatic opacities, thus enabling the creation of opacity tables that are consistent with the user's equation of state.
+Optab calculates mean and monochromatic gas opacities from equilibrium abundances.
+You can supply [your own HDF5 table](eos/README.md#hdf5-format-for-optab) or use
+the [bundled FastChem 4.0.4 solver](eos/FastChem.md) to compute abundances, specific internal energy,
+equilibrium heat capacity and the first adiabatic exponent Γ₁ for the same gas.
 
-<a href="./sample/README.md"><img src="./sample/sample/output/ross.png" width="160" alt="Rosseland mean"><img src="./sample/sample/output/pla.png" width="160" alt="Planck mean"><img src="./sample/sample/output/pla2.png" width="160" alt="Two-temperature Planck mean"><img src="./sample/sample/output/mono_00053.png" width="160" alt="Layer 53"><img src="./sample/sample/output/mono_00588.png" width="160" alt="Layer 588"></a>
+The [standard sample](sample/README.md) uses the same
+[0.1 eV minimum binding energy for H I](eos/FastChem.md#hydrogen-and-gas-thermodynamics)
+in the EOS and opacity calculations. If you used an earlier version,
+regenerate the FastChem input tables and EOS before computing opacities.
 
-[Build the bundled FastChem solver](eos/FastChem.md) to calculate equilibrium abundances and [gas thermodynamics](eos/README.md#fastchem-thermodynamics).
+<a href="./sample/README.md#gas-thermodynamics"><img src="./sample/figures/fastchem4/eint.png" width="160" alt="Specific internal energy"><img src="./sample/figures/fastchem4/cv.png" width="160" alt="Specific heat at constant volume"><img src="./sample/figures/fastchem4/gamma1.png" width="160" alt="First adiabatic exponent"></a>
+
+<a href="./sample/README.md"><img src="./sample/figures/fastchem4/ross.png" width="160" alt="Rosseland mean"><img src="./sample/figures/fastchem4/pla.png" width="160" alt="Planck mean"><img src="./sample/figures/fastchem4/pla2.png" width="160" alt="Two-temperature Planck mean"><img src="./sample/figures/fastchem4/mono_00053.png" width="160" alt="Layer 53"><img src="./sample/figures/fastchem4/mono_00588.png" width="160" alt="Layer 588"></a>
 
 ### Opacity sources currently implemented
   - Line absorption
@@ -43,12 +51,13 @@ points for the GS98 mixture (X = 0.70, Z = 0.02). We matched temperature
 and mass density. The vertical axis shows the **OPCD electron density** in
 every panel. FastChem computes its own electron density for Optab.
 
-Optab used the ideal-gas FastChem composition, the 152-ion CHIANTI/APAP
-supplement and the EOS partition functions for TOPbase photoionization.
-The right column shows the log₁₀ ratio of Optab to OPCD. Blue indicates
-lower opacity in Optab.
+Optab used the bundled FastChem 4.0.4 solver and the same **0.1 eV
+minimum binding energy for H I** as the standard sample. We included
+the 152-ion CHIANTI/APAP supplement and used the EOS partition functions
+to normalize TOPbase photoionization. The right column shows
+$\log_{10}(\kappa_{\rm Optab}/\kappa_{\rm OPCD})$. Blue indicates lower opacity in Optab.
 
-![Rosseland and Planck mean opacities from Optab and OPCD 3.3, with their ratios and the ideal-gas EOS caution boundary](sample/opcd_comparison.png)
+![Rosseland and Planck mean opacities from Optab and OPCD 3.3, with their ratios and the ideal-gas EOS caution boundary](sample/figures/opcd_comparison.png)
 
 ### Limits of the ideal-gas EOS
 
@@ -63,15 +72,16 @@ for each mean opacity.
 
 | Region | Grid points | Rosseland | Planck |
 | --- | ---: | ---: | ---: |
-| Below the boundary | 771 | 2.12% | 4.73% |
-| Above the boundary | 968 | 82.65% | 71.27% |
+| Below the boundary | 1,002 | 2.99% | 5.20% |
+| Above the boundary | 737 | 75.24% | 65.90% |
 
 We drew the boundary independently of the opacity differences. It is a
 guide for this mixture and grid. We flagged a point if any of the following
 conditions held.
 
-- Recomputing equilibrium with hydrogen occupation probabilities changed
-  the gas pressure by at least 1% at fixed temperature and mass density.
+- Applying occupation probabilities to the retained H I levels changed
+  the equilibrium gas pressure by at least 1% at fixed temperature and
+  mass density.
 - The estimated pressure correction from neutral-particle excluded volume
   reached 1%.
 - The electron Coulomb coupling parameter Γₑ or the electron degeneracy
@@ -80,8 +90,10 @@ conditions held.
 - The hydrogen test exceeded its adopted density limit of 0.01 g cm⁻³
   or the Q-MHD fit required $a > 0.8$.
 
-The hydrogen correction was used only for this diagnostic. All Optab
-opacities in the figure use the original ideal-gas composition.
+Only the diagnostic uses occupation probabilities. The opacity calculation
+uses the ideal-gas composition with the fixed H I cutoff. This cutoff
+does not model pressure ionization, and the diagnostic cannot assess the
+effect of levels already excluded by the cutoff.
 
 ## Author
 Shigenobu Hirose (JAMSTEC, shirose@jamstec.go.jp)
@@ -92,28 +104,26 @@ Hirose, S., Hauschildt, P., Minoshima, T., Tomida, K., and Sano, T.
 - arXiv: https://arxiv.org/abs/2112.05689
 
 ---
-## Quick start guide for `optab`
-1. **Build `optab` Executables**
-    - Requirements:
-      - [GNU Fortran](https://gcc.gnu.org/)
-      - [Open MPI](https://www.open-mpi.org/)
-      - [HDF5](https://www.hdfgroup.org/solutions/hdf5/)
-    - Source directories:
-      - `src/`: Contains source codes of `optab`
-      - `eos/src/`: Contains source codes for creating HDF5 chemical abundance tables
-      - `database/src/`: Contains source codes for generating HDF5 opacity databases
-    - Build instructions:\
-      Navigate to each source directory and execute make. If necessary, adjust the Makefile to set the paths for Open MPI and HDF5, as well as the Fortran compiler flags. Example Makefile adjustments:
-      ```makefile
-      OPENMPI = /opt/local
-      HDF5 = /opt/local
-      FFLAGS = -Wall #-fbounds-check
-      ```
+## Quick start
 
-1. **Build the `optab` Database**\
-  See [`database/README.md`](database/README.md).
+Start in the Optab root. Check the Open MPI and HDF5 paths in the Makefiles.
+Use GNU Fortran, Open MPI and HDF5 with Fortran support.
 
-1. **Run `optab` Sample**\
-  [Reproduce the three mean opacity maps and the spectra for layers 53 and 588](sample/README.md) on the 41 × 21 grid.
----
-**EOF**
+```bash
+export OPTAB="$PWD"
+make -C src
+mkdir -p database/h5
+make -C database/src
+```
+
+1. [Build the bundled FastChem solver and EOS tools](eos/FastChem.md#build).
+   CMake fetches Boost.Math headers automatically. No separate FastChem
+   checkout, MPFR or GMP installation is needed. When upgrading, use a
+   fresh build directory and regenerate the FastChem configuration.
+2. Prepare the [equilibrium and opacity inputs](database/README.md).
+3. [Run the 41 × 21 sample](sample/README.md) with `bash sample/sample.sh`.
+   It runs FastChem, computes internal energy, heat capacity and Γ₁, and
+   generates opacity tables and eight figures in `sample/run/`.
+
+For a custom composition or grid, see the [standalone EOS workflow](eos/FastChem.md#prepare-and-run).
+You can also supply an [existing abundance table](eos/README.md#hdf5-format-for-optab).
