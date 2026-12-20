@@ -61,6 +61,9 @@ CONTAINS
 #endif    
     ! Gaussian profile
     REAL(REAL64), ALLOCATABLE :: prof(:)
+#ifndef CROSS_CHECK
+    INTEGER(INT32), ALLOCATABLE :: center_idx(:)
+#endif
     REAL(REAL64) :: sigma
     REAL(REAL64) :: strength, strength0
     ! parameters read from files
@@ -170,6 +173,9 @@ CONTAINS
          gm_1(block_size(1)), nx_1(block_size(1)), gm_2(block_size(1)), nx_2(block_size(1)))
     CALL para_range(1, INT(block_size(1)), lprc, myrk_l, ls, le)
     offset = myrk_m * block_size
+#ifndef CROSS_CHECK
+    ALLOCATE(center_idx(block_size(1)))
+#endif
     
     prog = 0
 #ifdef DEBUG    
@@ -212,6 +218,10 @@ CONTAINS
 #endif       
        ! ---------------------------
        
+#ifndef CROSS_CHECK
+       ! Line centers are fixed across layers. Zero marks an unused entry in this block.
+       center_idx(ls:le) = 0
+#endif
        LAYER: DO j = js, je
           ! *** skip layer if Q is note defined OR abundance is zero
 #ifdef DEBUG             
@@ -303,7 +313,8 @@ CONTAINS
 #ifdef DEBUG             
              t0 = mpi_wtime()
 #endif             
-             k_wnum = MAX(find_grid(grd, wnum(l)), ks)
+             IF(center_idx(l) == 0) center_idx(l) = MAX(find_grid(grd, wnum(l)), ks)
+             k_wnum = center_idx(l)
              delta = ((np(id,j) * frac) * strength / (sigma * SQRT(pi))) / (cnt(k_wnum,j) + TINY(0d0))
              IF(delta > delta_voigt) THEN ! VOIGT LINES
                 iprof = 'Vo'
@@ -640,6 +651,9 @@ CONTAINS
     REAL(REAL64), PARAMETER :: temp_ref = 1d4
     ! Gaussian profile
     REAL(REAL64), ALLOCATABLE :: prof(:)
+#ifndef CROSS_CHECK
+    INTEGER(INT32), ALLOCATABLE :: center_idx(:)
+#endif
     REAL(REAL64) :: sigma
     REAL(REAL64) :: strength, strength0
     ! parameters read from files
@@ -812,6 +826,9 @@ CONTAINS
              gm_0(block_size(1)), gm_1(block_size(1)), gm_2(block_size(1)))
     CALL para_range(1, INT(block_size(1)), lprc, myrk_l, ls, le)
     offset = myrk_m * block_size
+#ifndef CROSS_CHECK
+    ALLOCATE(center_idx(block_size(1)))
+#endif
 
     prog = 0
 #ifdef DEBUG
@@ -857,6 +874,10 @@ CONTAINS
        n_count(1) = n_count(1) + 1
 #endif       
        ! -------------------------------
+#ifndef CROSS_CHECK
+       ! Line centers are fixed across layers. Zero marks an unused entry in this block.
+       center_idx(ls:le) = 0
+#endif
        LAYER: DO j = js, je
           LINE: DO l = ls, le
              ! --------------------------------------------------------------
@@ -941,7 +962,8 @@ CONTAINS
 #ifdef DEBUG             
              t0 = mpi_wtime()
 #endif
-             k_wnum = MAX(find_grid(grd, wnum(l)), ks)
+             IF(center_idx(l) == 0) center_idx(l) = MAX(find_grid(grd, wnum(l)), ks)
+             k_wnum = center_idx(l)
              delta = (np(code(l),j) * strength / (sigma * SQRT(pi))) / (cnt(k_wnum,j) + TINY(0d0))
              IF(delta > delta_voigt) THEN ! VOIGT LINES
                 iprof = 'Vo'
@@ -1302,6 +1324,9 @@ CONTAINS
     REAL(REAL64) g6, g4, gn, gamma
     ! Gaussian profile
     REAL(REAL64), ALLOCATABLE :: prof(:)
+#ifndef CROSS_CHECK
+    INTEGER(INT32), ALLOCATABLE :: center_idx(:)
+#endif
     REAL(REAL64) :: sigma, sigma_h
     REAL(REAL64) :: strength, strength0
     ! parameters read from files
@@ -1395,6 +1420,9 @@ CONTAINS
              gm_0(block_size(1)), gm_1(block_size(1)), gm_2(block_size(1)))
     CALL para_range(1, INT(block_size(1)), lprc, myrk_l, ls, le)
     offset = myrk_m * block_size
+#ifndef CROSS_CHECK
+    ALLOCATE(center_idx(block_size(1)))
+#endif
 
     prog = 0
     BLOCK: DO nc = 1 + myrk_m, nc_max + 1, mprc
@@ -1425,6 +1453,10 @@ CONTAINS
           slines(j,1) = slines(j,1) + block_size(1)
        END DO
 #endif    
+#ifndef CROSS_CHECK
+       ! Line centers are fixed across layers. Zero marks an unused entry in this block.
+       center_idx(ls:le) = 0
+#endif
        LAYER: DO j = js, je
           LINE: DO l = ls, le
              code0 = map(code(l))
@@ -1462,7 +1494,8 @@ CONTAINS
 #ifdef CROSS_CHECK
              iprof = 'bG'
 #else             
-             k_wnum = MAX(find_grid(grd, wnum(l)), ks)
+             IF(center_idx(l) == 0) center_idx(l) = MAX(find_grid(grd, wnum(l)), ks)
+             k_wnum = center_idx(l)
              delta = (np(code0,j) * strength / (sigma_h * SQRT(pi))) / MAX(cnt(k_wnum,j), TINY(0d0)) &
                   / (1d0 - EXP(-c2 * wnum(l) / temp0(j))) !REMOVE STIMULATED EMISSION FACTOR
              IF(delta < delta_crit) THEN
