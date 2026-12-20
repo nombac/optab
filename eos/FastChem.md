@@ -110,6 +110,14 @@ the product ion partition function and ln K relative to the neutral atom.
 
 ## Hydrogen and gas thermodynamics
 
+For H I, the ideal gas model retains NIST levels with binding energies
+of at least 0.1 eV (currently n = 1–11). This fixed cutoff applies to
+equilibrium constants, thermodynamic derivatives and opacity normalization.
+Kurucz absorption lines must satisfy the cutoff in the lower state only.
+The cutoff does not model pressure ionization. Regenerate the FastChem
+input tables and EOS before computing opacities with this version.
+The original NIST and Kurucz HDF5 files require no changes.
+
 H⁻ has one bound state. Its internal partition function is 1. The
 electron affinity sets its binding energy, and only translation contributes
 to its heat capacity at fixed composition.

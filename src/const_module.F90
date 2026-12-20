@@ -32,4 +32,25 @@ MODULE const_module
   REAL(REAL64), PARAMETER :: atm_to_bar        = 1.01325d0
   REAL(REAL64), PARAMETER :: hartree           = m_ele * clight**2 * alpha**2
   REAL(REAL64), PARAMETER :: ryd_to_wnum       = rydberg / (h * clight)
+  ! Fixed minimum binding energy for neutral hydrogen in the ideal EOS.
+  REAL(REAL64), PARAMETER :: hi_min_binding_ev = 0.1d0
+
+CONTAINS
+
+  REAL(REAL64) FUNCTION hi_max_energy(ion_limit)
+    USE ieee_arithmetic, ONLY : ieee_is_finite
+    REAL(REAL64), INTENT(IN) :: ion_limit ! cm^-1
+    hi_max_energy = ion_limit - hi_min_binding_ev / wn_to_ev
+    IF(.NOT.ieee_is_finite(ion_limit) .OR. hi_max_energy <= 0d0) ERROR STOP 'Invalid H I ionization limit'
+  END FUNCTION hi_max_energy
+
+  INTEGER FUNCTION hi_level_count(ene, gtot, ion_limit)
+    USE ieee_arithmetic, ONLY : ieee_is_finite
+    REAL(REAL64), INTENT(IN) :: ene(:), ion_limit
+    INTEGER(INT32), INTENT(IN) :: gtot(:)
+    IF(SIZE(ene)==0 .OR. ANY(gtot<=0)) ERROR STOP 'Missing H I levels or invalid weights'
+    IF(ene(1)/=0d0 .OR. .NOT.ALL(ieee_is_finite(ene)) .OR. ANY(ene>=ion_limit) .OR. &
+         ANY(ene(2:) < ene(:SIZE(ene)-1))) ERROR STOP 'Invalid or unordered H I energies'
+    hi_level_count = COUNT(ene <= hi_max_energy(ion_limit))
+  END FUNCTION hi_level_count
 END MODULE const_module

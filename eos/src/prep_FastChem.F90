@@ -10,7 +10,7 @@ PROGRAM prep_FastChem
 
   USE ISO_FORTRAN_ENV
   USE, INTRINSIC :: ieee_arithmetic, ONLY : ieee_is_finite
-  USE const_module, ONLY : k_bol, clight, m_ele, pi, h, ev_to_erg, c2
+  USE const_module, ONLY : k_bol, clight, m_ele, pi, h, ev_to_erg, c2, hi_level_count
   IMPLICIT NONE
 
   REAL(REAL64), PARAMETER :: bar = 1d6
@@ -504,8 +504,12 @@ CONTAINS
        WRITE(error_unit,*) 'Invalid NIST statistical weight for Z, charge:', na, ni
        ERROR STOP 'Regenerate NIST.h5'
     END IF
+    IF(na==1 .AND. ni==0) THEN
+       IF(.NOT.PRESENT(eneion)) ERROR STOP 'Missing H I ionization limit'
+       nstates = hi_level_count(ene, gtot, eneion)
+    END IF
     DO j = 1, UBOUND(tmp,1)
-       CALL compute_q(tmp(j), ene, gtot, q(j), u(j), cv(j))
+       CALL compute_q(tmp(j), ene(:nstates), gtot(:nstates), q(j), u(j), cv(j))
     END DO
     DEALLOCATE(ene, gtot)
     CALL h5Gclose_f(grp_ion, error)
@@ -513,6 +517,7 @@ CONTAINS
     CALL h5Fclose_f(file_spec, error)
 
 #ifndef UNUSE_GFGAM
+    IF(na==1 .AND. ni==0) RETURN
     CALL h5Fopen_f(OPTAB_DATABASE_DIR//'h5/gfgam.h5', H5F_ACC_RDONLY_F, file_spec, error)
     WRITE(natm,'(I3.3)') na
     WRITE(nion,'(I2.2)') ni

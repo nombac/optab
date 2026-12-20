@@ -6,6 +6,8 @@ MODULE line_module
   USE H5LT
   USE MPI
   USE mpi_module, ONLY : myrk
+  USE const_module, ONLY : hi_level_count, hi_max_energy
+  USE ieee_arithmetic, ONLY : ieee_is_finite
   
   PRIVATE
   INTEGER, PARAMETER :: supplementary_lines = 2918633
@@ -729,13 +731,18 @@ CONTAINS
           dims = [1]
           CALL h5LTread_dataset_f(grp_ion, 'mass'   , H5T_IEEE_F64LE, mass(indx) , dims, error)
           CALL h5LTread_dataset_f(grp_ion, 'nstates', H5T_STD_I32LE , nstates, dims, error)
+          IF(indx==HI .AND. (error/=0 .OR. nstates<=0)) ERROR STOP 'Cannot read H I level count'
           CALL h5LTread_dataset_f(grp_ion, 'eneion', H5T_IEEE_F64LE, wn_ion(indx), dims, error)
+          IF(indx==HI .AND. error/=0) ERROR STOP 'Cannot read H I ionization limit'
           ALLOCATE(ene(nstates), gtot(nstates))
           dims = [nstates]
           CALL h5LTread_dataset_f(grp_ion, 'ene' , H5T_IEEE_F64LE, ene , dims, error)
+          IF(indx==HI .AND. error/=0) ERROR STOP 'Cannot read H I energies'
           CALL h5LTread_dataset_f(grp_ion, 'gtot', H5T_STD_I32LE, gtot, dims, error)
+          IF(indx==HI .AND. error/=0) ERROR STOP 'Cannot read H I weights'
+          IF(indx==HI) nstates = hi_level_count(ene, gtot, wn_ion(indx))
           DO j = js, je
-             CALL compute_q(temp0(j), ene, gtot, q(indx,j))
+             CALL compute_q(temp0(j), ene(:nstates), gtot(:nstates), q(indx,j))
           END DO
           DEALLOCATE(ene, gtot)
           CALL h5Gclose_f(grp_ion, error)
@@ -757,7 +764,7 @@ CONTAINS
           WRITE(nion,'(I2.2)') ni
           ! ENERGY AND GTOT
           CALL h5Lexists_f(file_spec, natm//nion, exists, error)
-          IF(exists) THEN
+          IF(exists .AND. indx/=HI) THEN
              CALL h5Gopen_f(file_spec, natm//nion, grp_ion, error)
              dims = [1]
              CALL h5LTread_dataset_f(grp_ion, 'nstates', H5T_STD_I32LE , nstates, dims, error)
@@ -884,6 +891,16 @@ CONTAINS
 #ifdef DEBUG             
              t0 = mpi_wtime()
 #endif             
+             ! Only the lower state must be populated for absorption.
+             IF(code(l)==HI) THEN
+                IF(.NOT.ieee_is_finite(lowe(l)) .OR. lowe(l)<0d0) ERROR STOP 'Invalid H I lower energy'
+                IF(lowe(l)>hi_max_energy(wn_ion(HI))) THEN
+#ifdef LINE_STATISTICS
+                   slines(j,2) = slines(j,2) + 1
+#endif
+                   CYCLE
+                END IF
+             END IF
              ! *** 分圧0の化学種のラインは無視する
              IF(np(code(l),j) == 0d0 .OR. wnum(l) == 0d0) THEN
 #ifdef LINE_STATISTICS          
@@ -1379,13 +1396,18 @@ CONTAINS
           dims = [1]
           CALL h5LTread_dataset_f(grp_ion, 'mass'   , H5T_IEEE_F64LE, mass(indx) , dims, error)
           CALL h5LTread_dataset_f(grp_ion, 'nstates', H5T_STD_I32LE , nstates, dims, error)
+          IF(indx==HI .AND. (error/=0 .OR. nstates<=0)) ERROR STOP 'Cannot read H I level count'
           CALL h5LTread_dataset_f(grp_ion, 'eneion', H5T_IEEE_F64LE, wn_ion(indx), dims, error)
+          IF(indx==HI .AND. error/=0) ERROR STOP 'Cannot read H I ionization limit'
           ALLOCATE(ene(nstates), gtot(nstates))
           dims = [nstates]
           CALL h5LTread_dataset_f(grp_ion, 'ene' , H5T_IEEE_F64LE, ene , dims, error)
+          IF(indx==HI .AND. error/=0) ERROR STOP 'Cannot read H I energies'
           CALL h5LTread_dataset_f(grp_ion, 'gtot', H5T_STD_I32LE, gtot, dims, error)
+          IF(indx==HI .AND. error/=0) ERROR STOP 'Cannot read H I weights'
+          IF(indx==HI) nstates = hi_level_count(ene, gtot, wn_ion(indx))
           DO j = js, je
-             CALL compute_q(temp0(j), ene, gtot, q(indx,j))
+             CALL compute_q(temp0(j), ene(:nstates), gtot(:nstates), q(indx,j))
           END DO
           DEALLOCATE(ene, gtot)
           CALL h5Gclose_f(grp_ion, error)
@@ -1461,6 +1483,16 @@ CONTAINS
           LINE: DO l = ls, le
              code0 = map(code(l))
 
+             ! Only the lower state must be populated for absorption.
+             IF(code0==HI) THEN
+                IF(.NOT.ieee_is_finite(lowe(l)) .OR. lowe(l)<0d0) ERROR STOP 'Invalid H I lower energy'
+                IF(lowe(l)>hi_max_energy(wn_ion(HI))) THEN
+#ifdef LINE_STATISTICS
+                   slines(j,2) = slines(j,2) + 1
+#endif
+                   CYCLE
+                END IF
+             END IF
              ! *** 分圧0の化学種のラインは無視する
              IF(np(code0,j) == 0d0 .OR. wnum(l) == 0d0) THEN
 #ifdef LINE_STATISTICS          

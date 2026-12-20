@@ -474,6 +474,7 @@ CONTAINS
   SUBROUTINE photo_topbase(temp, grd, np, q_nist, alp, photoion_verner)
 
     USE const_module, ONLY : c2
+    USE code_module, ONLY : HI
     USE ieee_arithmetic, ONLY : ieee_is_finite
     IMPLICIT NONE
     
@@ -581,7 +582,7 @@ CONTAINS
           WRITE(ion,'(I3.3,I2.2)') nz, nz-ne
           CALL h5Lexists_f(file_gf, ion, exists, error)
           IF(error /= 0) ERROR STOP 'Cannot query gfgam.h5 for TOPbase'
-          IF(exists) THEN
+          IF(exists .AND. code/=HI) THEN
              CALL h5Gopen_f(file_gf, ion, grp_gf, error)
              IF(error /= 0) ERROR STOP 'Cannot open gfgam ion '//ion
              dims = [1]
@@ -800,6 +801,7 @@ CONTAINS
   
   SUBROUTINE cross_HI_mathisen(temp, grd, crs, n_min)
     USE const_module, ONLY : cm_to_ang, ev_to_erg, k_bol, pi, m_ele, e2, clight, h
+    USE const_module, ONLY : hi_min_binding_ev, erg_to_ev, rydberg
     IMPLICIT NONE
 
     REAL(REAL64), INTENT(IN) :: temp(:)
@@ -812,9 +814,12 @@ CONTAINS
     REAL(REAL64), PARAMETER :: z = 1
     REAL(REAL64), PARAMETER :: fac0 = 64d0 * pi**3 / (3d0 * SQRT(3d0)) * (m_ele * e2**5 * clight**2) / h**6
     REAL(REAL64) :: lambda
-    INTEGER(INT32) :: k, j, n
+    INTEGER(INT32) :: k, j, n, last
 
-    DO n = 1, n_max
+    last = n_max
+    IF(z==1) last = MIN(n_max, INT(SQRT(rydberg * erg_to_ev / hi_min_binding_ev)))
+
+    DO n = 1, last
        g(n) = 2d0 * DBLE(n)**2
        chi(n) = 13.595d0 * (1d0 - 1d0 / DBLE(n)**2) * ev_to_erg
        wa(n) = 911.8d0 * DBLE(n)**2
@@ -822,7 +827,7 @@ CONTAINS
     
     DO k = LBOUND(grd,1), UBOUND(grd,1)
        lambda = (1d0 / grd(k)) * cm_to_ang
-       DO n = 1, n_max
+       DO n = 1, last
 #ifdef KARZAS_IN_PLACE_OF_MATHISEN          
           crs0(n) = fac0 * (z**4 / DBLE(n)**5) / grd(k)**3 * gaunt_karzas(grd(k)/z**2,n)
 #else          
@@ -832,7 +837,7 @@ CONTAINS
 
        DO j = LBOUND(temp,1), UBOUND(temp,1)
           crs(k,j) = 0d0
-          DO n = n_min, n_max
+          DO n = n_min, last
              IF(lambda >= wa(n)) CYCLE
              crs(k,j) = crs(k,j) + crs0(n) * g(n) * EXP(-chi(n)/ (k_bol * temp(j)))
           END DO
@@ -1045,6 +1050,7 @@ CONTAINS
   
   SUBROUTINE cross_hydrogenic(temp, grd, crs, z, n_min)
     USE const_module, ONLY : cm_to_ang, k_bol, rydberg, h, clight, pi, e2, m_ele
+    USE const_module, ONLY : hi_min_binding_ev, erg_to_ev
     IMPLICIT NONE
 
     REAL(REAL64), INTENT(IN) :: temp(:)
@@ -1057,9 +1063,12 @@ CONTAINS
     REAL(REAL64), PARAMETER :: fac0 = 64d0 * pi**4 / (3d0 * SQRT(3d0)) * (m_ele * e2**5 / (clight**4 * h**6))
     REAL(REAL64), DIMENSION(n_max) :: g, chi, crs0, wa
     REAL(REAL64) :: lambda
-    INTEGER(INT32) :: k, j, n
+    INTEGER(INT32) :: k, j, n, last
 
-    DO n = 1, n_max
+    last = n_max
+    IF(z==1) last = MIN(n_max, INT(SQRT(rydberg * erg_to_ev / hi_min_binding_ev)))
+
+    DO n = 1, last
        g(n) = 2d0 * DBLE(n)**2
        chi(n) = rydberg * DBLE(z)**2 * (1d0 - 1d0 / DBLE(n)**2)
        wa(n) = (h * clight / rydberg) * DBLE(n)**2 / DBLE(z)**2
@@ -1067,7 +1076,7 @@ CONTAINS
 
     DO k = LBOUND(grd,1), UBOUND(grd,1)
        lambda = (1d0 / grd(k))
-       DO n = 1, n_max
+       DO n = 1, last
 #ifdef KARZAS_IN_PLACE_OF_MATHISEN
           crs0(n) = fac0 * (z**4 / DBLE(n)**5) / grd(k)**3 * gaunt_karzas(grd(k)/z**2,n)
 #else          
@@ -1077,7 +1086,7 @@ CONTAINS
        
        DO j = LBOUND(temp,1), UBOUND(temp,1)
           crs(k,j) = 0d0
-          DO n = n_min, n_max
+          DO n = n_min, last
              IF(lambda > wa(n)) CYCLE
              crs(k,j) = crs(k,j) + crs0(n) * g(n) * EXP(-chi(n)/ (k_bol * temp(j)))
           END DO
@@ -2644,8 +2653,8 @@ CONTAINS
     USE ISO_C_BINDING
     USE HDF5
     USE H5LT
-    USE const_module, ONLY : c2
-    USE code_module, ONLY : ZnI
+    USE const_module, ONLY : c2, hi_level_count
+    USE code_module, ONLY : ZnI, HI
     IMPLICIT NONE
     REAL(REAL64), INTENT(IN) :: temp(:)
     REAL(REAL64), INTENT(INOUT) :: frac_g(:,:)
@@ -2659,7 +2668,7 @@ CONTAINS
     INTEGER(INT32) :: nstates, error, z, ne, j, code
     INTEGER(INT32), ALLOCATABLE :: gtot(:)
     REAL(REAL64), ALLOCATABLE :: ene(:)
-    REAL(REAL64) :: q, q_g, dq
+    REAL(REAL64) :: q, q_g, dq, ion_limit
     CHARACTER(LEN=sdim), ALLOCATABLE, TARGET :: term(:)
     CHARACTER(LEN=sdim) :: term_ground
     CHARACTER(LEN=sdim2), ALLOCATABLE, TARGET :: conf(:)
@@ -2679,10 +2688,18 @@ CONTAINS
           CALL h5Gopen_f(grp_prop, natm//'.'//nion, grp_ion, error)
           dims = [1]
           CALL h5LTread_dataset_f(grp_ion, 'nstates', H5T_STD_I32LE , nstates, dims, error)
+          IF(code==HI) THEN
+             IF(error/=0 .OR. nstates<=0) ERROR STOP 'Missing H I levels'
+             CALL h5LTread_dataset_f(grp_ion, 'eneion', H5T_IEEE_F64LE, ion_limit, dims, error)
+             IF(error/=0) ERROR STOP 'Cannot read H I ionization limit'
+          END IF
           ALLOCATE(ene(nstates), gtot(nstates), term(nstates), conf(nstates))
           dims = [nstates]
           CALL h5LTread_dataset_f(grp_ion, 'ene' , H5T_IEEE_F64LE, ene , dims, error)
+          IF(code==HI .AND. error/=0) ERROR STOP 'Cannot read H I energies'
           CALL h5LTread_dataset_f(grp_ion, 'gtot', H5T_STD_I32LE, gtot, dims, error)
+          IF(code==HI .AND. error/=0) ERROR STOP 'Cannot read H I weights'
+          IF(code==HI) nstates = hi_level_count(ene, gtot, ion_limit)
           !---- read an array of strings ---
           ! https://support.hdfgroup.org/ftp/HDF5/examples/examples-by-api/hdf5-examples/1_8/FORTRAN/H5T/h5ex_t_stringC_F03.f90
           CALL h5Dopen_f(grp_ion, 'term', data_term, error)
@@ -2711,7 +2728,7 @@ CONTAINS
              conf_ground = conf(1)
              q = 0d0
              q_g = 0d0
-             DO l = 1, UBOUND(ene,1)
+             DO l = 1, nstates
                 dq = gtot(l) * EXP(-c2 * ene(l) / temp(j))
                 q = q + dq
                 IF(term(l) == term_ground .AND. conf(l) == conf_ground) THEN
