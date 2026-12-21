@@ -124,8 +124,8 @@ make -C database/src
 ```
 
 1. [Build the bundled FastChem solver and EOS tools](eos/FastChem.md#build).
-   CMake fetches Boost.Math headers automatically. No separate FastChem
-   checkout, MPFR or GMP installation is needed. When upgrading, use a
+   No separate FastChem checkout or installation of Boost, MPFR or GMP
+   is needed. When upgrading, use a
    fresh build directory and regenerate the FastChem configuration.
 2. Prepare the [equilibrium and opacity inputs](database/README.md).
 3. [Run the 41 × 21 sample](sample/README.md) with `bash sample/sample.sh`.

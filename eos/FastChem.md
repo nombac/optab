@@ -23,20 +23,20 @@ make -C "$OPTAB/eos/src" prep_FastChem convert_FastChem
 
 Use a Fortran compiler, HDF5 with Fortran support and LAPACK (Accelerate
 on macOS). Check the compiler and library paths in `eos/src/Makefile`.
-Use a C++17 compiler and CMake 3.18 or newer. CMake downloads the
-Boost.Math 1.81.0 headers and checks the archive's SHA-256 digest on the
-first configuration. The solver runs in double precision on Apple Silicon
-and Linux without MPFR or GMP. No separate FastChem checkout is required.
+Use a C++17 compiler and CMake 3.18 or newer. The solver runs in double
+precision on Apple Silicon and Linux without Boost, MPFR or GMP. No
+separate FastChem checkout is required.
 
 ## Changes for Optab
 
 - The gas-phase reader accepts a line of the form `f input/lnK_sample/H2.dat`
   in place of five fit coefficients. Each file starts with a grid origin
   and positive step, optionally followed by `log` for log₁₀(T/K). The rest
-  contains at least five values of ln K, one per grid point. At a grid
-  point the solver uses the stored value directly. Between points it uses
-  a cubic B-spline. Out-of-range temperatures cause an error. Use the exact
-  tabulated temperatures for thermodynamic conversion.
+  contains at least two values of ln K, one per grid point. FastChem reads
+  tabulated values directly and stops if any requested temperature is off
+  the grid, including between adjacent points. To use other temperatures,
+  regenerate the tables with those temperatures as grid points. This avoids
+  interpolating across the molecular cutoff at 10,000 K.
 - The Optab executable keeps ions active below 1,000 K. For multiply
   charged ions, the electron Newton solver balances the logarithms of
   positive and negative charge densities to avoid overflow at low temperatures.

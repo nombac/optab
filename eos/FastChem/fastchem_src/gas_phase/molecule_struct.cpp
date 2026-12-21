@@ -25,7 +25,6 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
-#include <boost/math/interpolators/cardinal_cubic_b_spline.hpp>
 #include <cmath>
 #include <limits>
 
@@ -39,7 +38,6 @@ struct EquilibriumTable
   double start, step;
   bool logarithmic;
   std::vector<double> values;
-  boost::math::interpolators::cardinal_cubic_b_spline<double> spline;
 
   explicit EquilibriumTable(const std::string& path)
   {
@@ -60,9 +58,8 @@ struct EquilibriumTable
         throw std::runtime_error("Invalid ln K value: " + path);
       values.push_back(value);
     }
-    if (!file.eof() || file.bad() || values.size() < 5)
+    if (!file.eof() || file.bad() || values.size() < 2)
       throw std::runtime_error("Incomplete ln K table: " + path);
-    spline = decltype(spline)(values.begin(), values.end(), start, step);
   }
 
   double evaluate(double t, const std::string& name) const
@@ -75,17 +72,24 @@ struct EquilibriumTable
     const double tol = 16*std::numeric_limits<double>::epsilon()*(1+std::abs(x)+std::abs(start));
     if (node >= 0 && node < values.size() && std::abs(x-(start+node*step)) <= tol)
       return values[static_cast<size_t>(node)];
-    if (!(u >= 0 && u <= values.size()-1))
-      throw std::runtime_error("Temperature outside ln K table for " + name + ": " + std::to_string(t));
-    const double value = spline(x);
-    if (!std::isfinite(value)) throw std::runtime_error("Invalid interpolated ln K for " + name);
-    return value;
+    std::ostringstream error;
+    error.precision(std::numeric_limits<double>::max_digits10);
+    error << "Temperature " << t << " K is not on the ln K grid for " << name;
+    throw std::runtime_error(error.str());
   }
 };
 
 void Molecule::readEquilibriumTable(const std::string& path)
 {
   table = std::make_shared<EquilibriumTable>(path);
+}
+
+void Molecule::checkTableTemperatures(const std::vector<double>& temperatures) const
+{
+  if (!table) return;
+  for (size_t i = 0; i < temperatures.size(); ++i)
+    if (i == 0 || temperatures[i] != temperatures[i-1])
+      table->evaluate(temperatures[i], symbol);
 }
 
 //Calculates the mass action constant, see Paper I, Eq. (2.9)

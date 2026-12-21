@@ -132,6 +132,7 @@ struct Molecule : public ChemicalSpecies
 
   std::shared_ptr<const EquilibriumTable> table;
   void readEquilibriumTable(const std::string& path);
+  void checkTableTemperatures(const std::vector<double>& temperatures) const;
   std::vector<double> mass_action_coeff;
   double mass_action_constant = 0.0;
 

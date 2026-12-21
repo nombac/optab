@@ -63,6 +63,10 @@ unsigned int FastChem::calcDensities(
   }
 
 
+  // Report invalid table queries before entering the OpenMP region.
+  for (const auto& molecule : gas_phase.molecules)
+    molecule.checkTableTemperatures(input.temperature);
+
   is_busy = true;
 
   size_t nb_gridpoints = input.temperature.size();

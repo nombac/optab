@@ -15,19 +15,6 @@ OPTION(USE_PYTHON "Compile FastChem's Python Wrapper" OFF)
 
 project(fastchem CXX C)
 
-# Optab uses Boost.Math as a standalone header-only library.
-include(FetchContent)
-if(POLICY CMP0135)
-  cmake_policy(SET CMP0135 NEW)
-endif()
-FetchContent_Declare(boost_math
-  URL https://codeload.github.com/boostorg/math/tar.gz/refs/tags/boost-1.81.0
-  URL_HASH SHA256=cef18e59017b231456bba74cda89f993ae5e54f9a2682f220fbdb7bcce804148
-  SOURCE_SUBDIR include)
-FetchContent_MakeAvailable(boost_math)
-include_directories(SYSTEM "${boost_math_SOURCE_DIR}/include")
-add_compile_definitions(BOOST_MATH_STANDALONE)
-
 include(CMakeDependentOption)
 cmake_dependent_option(ONLY_LIBRARY "Compile FastChem library only" ON "FASTCHEM_ONLY_LIBRARY" OFF)
 cmake_dependent_option(ONLY_PYTHON_LIBRARY "Compile FastChem's Python Library only" ON "FASTCHEM_ONLY_PYTHON_LIBRARY" OFF)
