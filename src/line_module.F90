@@ -665,7 +665,7 @@ CONTAINS
     REAL(REAL64) cutoff0_voigt, cutoff0_gauss, cutoff_p, cutoff_m, strength_cutoff0, wnum_crit, &
          delta_crit, delta_voigt, delta
     ! others
-    INTEGER(INT32) :: error, j, js, je, prog, z, k
+    INTEGER(INT32) :: error, j, js, je, prog, z
     LOGICAL :: supplementary
     REAL(REAL64) :: r2u, r2l
     REAL(REAL64), ALLOCATABLE :: dummy(:)
@@ -1162,10 +1162,7 @@ CONTAINS
 #ifdef DEBUG             
              t0 = mpi_wtime()
 #endif
-             DO k = kmin, kmax
-                CALL line_prof(grd(k:k), dgrd(k:k), wnum(l), gamma, sigma, iprof, prof=prof(k:k))
-             END DO
-!             CALL line_prof(grd(kmin:kmax), dgrd(kmin:kmax), wnum(l), gamma, sigma, iprof, prof=prof(kmin:kmax))
+             CALL line_prof(grd(kmin:kmax), dgrd(kmin:kmax), wnum(l), gamma, sigma, iprof, prof(kmin:kmax))
 #ifdef DEBUG
              IF(iprof == 'Vo') THEN
                 t_count( 8) = t_count( 8) + (mpi_wtime() - t0)

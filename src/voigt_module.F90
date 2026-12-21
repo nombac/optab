@@ -27,6 +27,7 @@ CONTAINS
     REAL(REAL64), INTENT(IN) :: y
     REAL(REAL64), INTENT(OUT) :: prof(:)
     COMPLEX(REAL64), ALLOCATABLE :: p(:)
+    REAL(REAL64) :: x2, inv_x2, gaussian
     REAL(REAL64), PARAMETER, DIMENSION(0:6) :: &
          a = [122.607931777104326d0, 214.382388694706425d0, 181.928533092181549d0, &
          93.155580458138441d0, 30.180142196210589d0, 5.912626209773153d0, 0.564189583562615d0], &
@@ -35,32 +36,29 @@ CONTAINS
          c = [0.5641641d0, 0.8718681d0, 1.474395d0, -19.57862d0, 802.4513d0, -4850.316d0, 8031.468d0]
     INTEGER(INT32) :: n
 
-    ALLOCATE(p(LBOUND(x,1):UBOUND(x,1)))
-    
-    p(:) = CMPLX(y, -x(:), KIND(0d0))
-    
-    DO n = LBOUND(x,1), UBOUND(x,1)
-!!$       IF(x(n) + y > 15d0) THEN
-!!$          prof(n) = (1d0 / SQRT(pi)) * y / (y**2 + x(n)**2)
-!!$       ELSE IF(x(n) >= 2.5d0 .AND. y <= 1d-3) THEN
+    DO n = 1, SIZE(x)
        IF(x(n) >= 2.5d0 .AND. y <= 1d-1) THEN
-          prof(n) = DBLE(EXP(-x(n)**2) + y**2 * (1d0 - 2d0 * x(n)**2) * EXP(-x(n)**2) + &
-               y * x(n)**(-2) * (c(0) + x(n)**(-2) * (c(1) + x(n)**(-2) * (c(2) + &
-               x(n)**(-2) * (c(3) + x(n)**(-2) * (c(4) + x(n)**(-2) * (c(5) + x(n)**(-2) * c(6))))))))
+          x2 = x(n)**2
+          inv_x2 = 1d0 / x2
+          ! exp(-784) rounds to zero even with binary64 subnormals.
+          gaussian = 0d0
+          IF(x2 < 784d0) gaussian = EXP(-x2)
+          prof(n) = gaussian + y**2 * (1d0 - 2d0 * x2) * gaussian + &
+               y * inv_x2 * (c(0) + inv_x2 * (c(1) + inv_x2 * (c(2) + &
+               inv_x2 * (c(3) + inv_x2 * (c(4) + inv_x2 * (c(5) + inv_x2 * c(6)))))))
        ELSE
+          ! Keep the original complex arithmetic, but skip the array for wing-only lines.
+          IF(.NOT.ALLOCATED(p)) THEN
+             ALLOCATE(p(SIZE(x)))
+             p = CMPLX(y, -x, KIND=REAL64)
+          END IF
           prof(n) = DBLE((a(0) + p(n) * (a(1) + p(n) * (a(2) + &
                p(n) * (a(3) + p(n) * (a(4) + p(n) * (a(5) + p(n) * a(6))))))) &
                /(b(0) + p(n) * (b(1) + p(n) * (b(2) + &
                p(n) * (b(3) + p(n) * (b(4) + p(n) * (b(5) + p(n) * (b(6) + p(n)))))))))
        END IF
-!!$       IF(prof(n) <= 0d0) THEN
-!!$          PRINT *, '******** negative prof:', prof(n), x(n), y
-!!$          STOP
-!!$       END IF
     END DO
 
-    DEALLOCATE(p)
-    
     RETURN
   END SUBROUTINE voigt_bs
 
