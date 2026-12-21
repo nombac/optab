@@ -58,7 +58,7 @@ CONTAINS
   SUBROUTINE output_mono(j, temp, nden, grd, alp, sca, line, temp2, rho, pmean, pmean2)
     USE HDF5
     USE H5LT
-    USE const_module, ONLY : c2, h, c, pi
+    USE const_module, ONLY : c2, h, c, pi, planck_weighted
 
     INTEGER(INT32), INTENT(IN) :: j
     REAL(REAL64), INTENT(IN) :: temp
@@ -89,7 +89,7 @@ CONTAINS
     
     ! PLANCK FUNCTION
     DO k = ks, ke
-       b(k) = grd(k)**3 / (EXP(c2 * grd(k) / temp) - 1d0)
+       b(k) = planck_weighted(grd(k)**3, c2 * grd(k) / temp)
        dbdt(k) = grd(k)**4 / temp**2 * EXP(-c2 * grd(k) / temp) / (EXP(-c2 * grd(k) / temp) - 1d0)**2
     END DO
     b = b * (2d0 * h * c**2)
@@ -111,9 +111,9 @@ CONTAINS
        numec= numec+ b(k) * DBLE(alp(k)) * weight
        deno = deno + b(k)                * weight
     END DO
-    pla = REAL(nume / deno)
-    plac= REAL(numec/ deno)
-    plal= REAL(pmean / ((pi**4 / 15d0) * (temp / c2)**4))
+    pla = nume / deno
+    plac= numec / deno
+    plal= pmean / ((pi**4 / 15d0) * (temp / c2)**4)
 
     ! ROSSELAND
     nume = 0d0
@@ -130,11 +130,11 @@ CONTAINS
        nume = nume + dbdt(k)                           * weight
        deno = deno + dbdt(k) / DBLE((alp(k) + line(k) +  sca(k))) * weight
     END DO
-    ros = REAL(nume / deno)
+    ros = nume / deno
 
     ! PLANCK FUNCTION with temp2
     DO k = ks, ke
-       b(k) = grd(k)**3 / (EXP(c2 * grd(k) / temp2) - 1d0)
+       b(k) = planck_weighted(grd(k)**3, c2 * grd(k) / temp2)
     END DO
     b = b * (2d0 * h * c**2)
 
@@ -154,9 +154,9 @@ CONTAINS
        numec= numec+ b(k) * DBLE(alp(k)) * weight
        deno = deno + b(k)                * weight
     END DO
-    pla2 = REAL(nume / deno)
-    plac2= REAL(numec/ deno)
-    plal2= REAL(pmean2 / ((pi**4 / 15d0) * (temp2 / c2)**4))
+    pla2 = nume / deno
+    plac2= numec / deno
+    plal2= pmean2 / ((pi**4 / 15d0) * (temp2 / c2)**4)
 
     DEALLOCATE(b, dbdt)
     ! ------------------------------------------

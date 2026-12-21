@@ -53,4 +53,15 @@ CONTAINS
          ANY(ene(2:) < ene(:SIZE(ene)-1))) ERROR STOP 'Invalid or unordered H I energies'
     hi_level_count = COUNT(ene <= hi_max_energy(ion_limit))
   END FUNCTION hi_level_count
+
+  ! Evaluate value / (exp(x) - 1) without overflowing in the Wien tail.
+  PURE ELEMENTAL REAL(REAL64) FUNCTION planck_weighted(value, x)
+    REAL(REAL64), INTENT(IN) :: value, x
+    IF (x > 600d0) THEN
+       ! Here 1 - exp(-x) rounds to unity in double precision.
+       planck_weighted = value * EXP(-x)
+    ELSE
+       planck_weighted = value / (EXP(x) - 1d0)
+    END IF
+  END FUNCTION planck_weighted
 END MODULE const_module

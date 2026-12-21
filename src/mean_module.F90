@@ -7,7 +7,7 @@ CONTAINS
 
   SUBROUTINE mean_opac(pla, ros, alp, sca, temp, grd, temp2, pla2)
     USE MPI
-    USE const_module, ONLY : c2, h, clight
+    USE const_module, ONLY : c2, h, clight, planck_weighted
     USE mpi_module, ONLY : mpi_grid_world, kprc
     
     REAL(REAL64), INTENT(OUT) :: pla   ! Planck-mean opacity
@@ -31,7 +31,7 @@ CONTAINS
     
     ! PLANCK FUNCTION
     DO k = ks, ke
-       b(k) = grd(k)**3 / (EXP(c2 * grd(k) / temp) - 1d0)
+       b(k) = planck_weighted(grd(k)**3, c2 * grd(k) / temp)
        dbdt(k) = grd(k)**4 / temp**2 * EXP(-c2 * grd(k) / temp) / (EXP(-c2 * grd(k) / temp) - 1d0)**2
     END DO
     b = b * (2d0 * h * clight**2)
@@ -80,7 +80,7 @@ CONTAINS
 
     ! PLANCK FUNCTION with temp2
     DO k = ks, ke
-       b(k) = grd(k)**3 / (EXP(c2 * grd(k) / temp2) - 1d0)
+       b(k) = planck_weighted(grd(k)**3, c2 * grd(k) / temp2)
     END DO
     b = b * (2d0 * h * clight**2)
 

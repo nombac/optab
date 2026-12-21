@@ -6,7 +6,7 @@ MODULE line_module
   USE H5LT
   USE MPI
   USE mpi_module, ONLY : myrk
-  USE const_module, ONLY : hi_level_count, hi_max_energy
+  USE const_module, ONLY : hi_level_count, hi_max_energy, planck_weighted
   USE ieee_arithmetic, ONLY : ieee_is_finite
   
   PRIVATE
@@ -301,7 +301,8 @@ CONTAINS
 #else             
              pmean(j) = pmean(j) + (np(id,j) * frac) * strength0 * wnum(l)**3 * EXP(-c2 * wnum(l) / temp0(j))
 #endif
-             pmean2(j) = pmean2(j) + (np(id,j) * frac) * strength * wnum(l)**3 / (EXP(c2 * wnum(l) / temp2) - 1d0)
+             pmean2(j) = pmean2(j) + planck_weighted((np(id,j) * frac) * strength * wnum(l)**3, &
+                  c2 * wnum(l) / temp2)
 #ifdef DEBUG             
              t_count(3) = t_count(3) + (mpi_wtime() - t0)
              n_count(3) = n_count(3) + 1
@@ -965,7 +966,8 @@ CONTAINS
 #else             
              pmean(j) = pmean(j) + np(code(l),j) * strength0 * wnum(l)**3 * EXP(-c2 * wnum(l) / temp0(j))
 #endif
-             pmean2(j) = pmean2(j) + np(code(l),j) * strength * wnum(l)**3 / (EXP(c2 * wnum(l) / temp2) - 1d0)
+             pmean2(j) = pmean2(j) + planck_weighted(np(code(l),j) * strength * wnum(l)**3, &
+                  c2 * wnum(l) / temp2)
 #ifdef DEBUG             
              t_count(3) = t_count(3) + (mpi_wtime() - t0)
              n_count(3) = n_count(3) + 1
@@ -1520,7 +1522,8 @@ CONTAINS
 #else             
              pmean(j) = pmean(j) + np(code0,j) * strength0 * wnum(l)**3 * EXP(-c2 * wnum(l) / temp0(j))
 #endif
-             pmean2(j) = pmean2(j) + np(code0,j) * strength * wnum(l)**3 / (EXP(c2 * wnum(l) / temp2) - 1d0)
+             pmean2(j) = pmean2(j) + planck_weighted(np(code0,j) * strength * wnum(l)**3, &
+                  c2 * wnum(l) / temp2)
 
              ! --- LINE SORT BASED ON RATIO OF LINE CENTER TO CONTINUUM -----
 #ifdef CROSS_CHECK
