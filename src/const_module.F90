@@ -10,7 +10,7 @@ MODULE const_module
   REAL(REAL64), PARAMETER :: pi                = 3.1415926535898d0
   REAL(REAL64), PARAMETER :: hbar              = 1.0545726397789448d-27
   REAL(REAL64), PARAMETER :: h                 = 6.6260755d-27
-  REAL(REAL64), PARAMETER :: k_bol             = 1.3806503d-16
+  REAL(REAL64), PARAMETER :: k_bol             = 1.380649d-16 ! erg/K, matches FastChem CONST_K
   REAL(REAL64), PARAMETER :: alpha             = 1d0 / 137.035999084d0
   REAL(REAL64), PARAMETER :: e2                = alpha * hbar * clight
   REAL(REAL64), PARAMETER :: c2                = clight * h / k_bol

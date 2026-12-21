@@ -2,11 +2,10 @@
 MODULE thermodynamics_module
   USE iso_fortran_env, ONLY: dp => real64, error_unit, iostat_end
   USE ieee_arithmetic, ONLY: ieee_is_finite
-  USE const_module, ONLY: amu
+  USE const_module, ONLY: amu, k_bol
   IMPLICIT NONE
   PRIVATE
   PUBLIC :: load_thermo, equilibrium_eos
-  REAL(dp), PARAMETER :: kb = 1.3806504e-16_dp ! FastChem CONST_K, erg/K
   REAL(dp), ALLOCATABLE :: grid(:), u(:,:), heat(:,:), a(:,:), mass(:)
 CONTAINS
   INTEGER FUNCTION locate(label,names)
@@ -128,7 +127,7 @@ CONTAINS
     ! Total mass of conserved neutral elements, independent of ionization.
     rho=DOT_PRODUCT(mass,MATMUL(a,density))
     IF (rho<=0) ERROR STOP 'Invalid conserved mass'
-    rg=kb*gas/rho
+    rg=k_bol*gas/rho
     ! Differentiate charge and element constraints with respect to ln T and ln rho.
     DO j=1,nb
        mat(:,j)=MATMUL(a,x*a(j,:))

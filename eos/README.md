@@ -188,11 +188,10 @@ value per layer.
 In this mode `rho` is the mass density of conserved elements in g/cm³.
 Free electrons contribute pressure and energy. Their mass is already
 included in the neutral atomic masses. The abundance columns remain
-unchanged. FastChem 4 uses a Boltzmann constant of 1.380649 × 10⁻¹⁶ erg/K
-for the gas number density. At fixed temperature, pressure and composition
-this increases densities by about 1.014 parts per million relative to
-FastChem 2.2. The thermal conversion retains the previous value of
-1.3806504 × 10⁻¹⁶ erg/K for this comparison.
+unchanged. FastChem and Optab use the same Boltzmann constant,
+1.380649 × 10⁻¹⁶ erg/K. To reproduce this convention throughout, rebuild
+the executables, regenerate the equilibrium and thermal tables, rerun
+FastChem and convert its output again.
 All FastChem species participate before the opacity ID mapping.
 
 The calculation assumes chemical equilibrium in an ideal gas and excludes
